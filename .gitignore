@@ -1,0 +1,28 @@
+# Xcode プロジェクトは project.yml から毎回生成する
+*.xcodeproj
+*.xcworkspace
+Generated/
+xcuserdata/
+DerivedData/
+
+# ビルドとテストの出力
+build/
+.build/
+.swiftpm/
+*.xcresult
+*.ipa
+*.dSYM.zip
+
+# 署名と認証に使うものは置かない
+*.p8
+*.p12
+*.cer
+*.mobileprovision
+*.keychain
+.env
+.env.*
+
+.DS_Store
+
+# md から自動生成される閲覧用 HTML
+*.html

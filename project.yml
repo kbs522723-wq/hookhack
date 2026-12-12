@@ -1,0 +1,73 @@
+name: HookHack
+options:
+  minimumXcodeGenVersion: "2.49.1"
+  deploymentTarget:
+    iOS: "26.0"
+  developmentLanguage: ja
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "26.0"
+    TARGETED_DEVICE_FAMILY: "1"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    # 公開リポジトリには仮の識別子だけを置く。配布用の識別子は、署名するビルドのときに外から渡す。
+    HOOKHACK_BUNDLE_ID: com.example.HookHack
+    HOOKHACK_APP_GROUP: group.com.example.HookHack
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+packages:
+  HookHackCore:
+    path: Packages/HookHackCore
+targets:
+  HookHack:
+    type: application
+    platform: iOS
+    sources: [App]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: "$(HOOKHACK_BUNDLE_ID)"
+        # XcodeGen のターゲット既定値がプロジェクト側の指定より優先されるので、ここにも書く。
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        SUPPORTS_MACCATALYST: NO
+        SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+        SWIFT_APPROACHABLE_CONCURRENCY: YES
+    info:
+      path: Generated/App-Info.plist
+      properties:
+        CFBundleDisplayName: フックハック
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        ITSAppUsesNonExemptEncryption: false
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+          UISceneConfigurations: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+    dependencies:
+      - package: HookHackCore
+  HookHackUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: "$(HOOKHACK_BUNDLE_ID).uitests"
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: YES
+    dependencies:
+      - target: HookHack
+schemes:
+  HookHack:
+    build:
+      targets:
+        HookHack: all
+    test:
+      config: Debug
+      targets:
+        - name: HookHackUITests
+          parallelizable: false
+    run:
+      config: Debug
