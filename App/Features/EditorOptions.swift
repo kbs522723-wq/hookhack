@@ -33,25 +33,11 @@ struct EditorOptions: View {
                         .accessibilityIdentifier("editor.weekday.\(index + 1)")
                     }
                 }
-                Picker("通知", selection: $draft.reminder) {
-                    Text("オフ").tag(ReminderMode.off)
-                    Text("毎回").tag(ReminderMode.every)
-                    Text("間引く").tag(ReminderMode.thinned)
-                }
-                .frame(minHeight: Space.hit)
-                .accessibilityIdentifier("editor.reminder")
+                reminder
             }
             HookField(title: "短縮版の一動作", text: $draft.miniAction.fieldText, id: "editor.mini")
             HookField(title: "崩れた日の機会", text: $draft.fallbackCue.fieldText, id: "editor.fallback")
-            VStack(alignment: .leading, spacing: Space.small) {
-                Text("環境の準備").font(.headline)
-                TextField("1行に1つ", text: Binding(get: { draft.environment.joined(separator: "\n") },
-                                               set: { draft.environment = $0.components(separatedBy: "\n") }),
-                          axis: .vertical)
-                    .lineLimit(2...6).padding(Space.gap)
-                    .background(Ink.mutedSurface, in: .rect(cornerRadius: Radius.button))
-                    .accessibilityIdentifier("editor.environment")
-            }
+            environmentField
             HookField(title: "実行中の楽しみ", text: $draft.enjoyment.fieldText, id: "editor.enjoyment")
             if draft.kind != .ritual {
                 HookField(title: "量の単位", text: $draft.unit.fieldText, prompt: "ページ", id: "editor.unit")
@@ -69,6 +55,41 @@ struct EditorOptions: View {
                 }
             }
             if draft.kind == .ritual { RitualStepsEditor(steps: $draft.steps) }
+        }
+    }
+
+    @ViewBuilder func reviewFields(_ field: ReviewEditField) -> some View {
+        switch field {
+        case .cue, .environment, .time:
+            HookField(title: "きっかけ", text: $draft.cue.text, id: "editor.cue")
+            if field == .environment { environmentField }
+            if field == .time, draft.cue.kind == .time {
+                HookField(title: "時刻", text: $draft.cue.time.fieldText, id: "editor.time")
+            }
+        case .fallback:
+            HookField(title: "崩れた日の機会", text: $draft.fallbackCue.fieldText, id: "editor.fallback")
+        case .reminder: reminder
+        }
+    }
+
+    private var reminder: some View {
+        Picker("通知", selection: $draft.reminder) {
+            Text("オフ").tag(ReminderMode.off)
+            Text("毎回").tag(ReminderMode.every)
+            Text("間引く").tag(ReminderMode.thinned)
+        }
+        .frame(minHeight: Space.hit).accessibilityIdentifier("editor.reminder")
+    }
+
+    private var environmentField: some View {
+        VStack(alignment: .leading, spacing: Space.small) {
+            Text("環境の準備").font(.headline)
+            TextField("1行に1つ", text: Binding(get: { draft.environment.joined(separator: "\n") },
+                                           set: { draft.environment = $0.components(separatedBy: "\n") }),
+                      axis: .vertical)
+                .lineLimit(2...6).padding(Space.gap)
+                .background(Ink.mutedSurface, in: .rect(cornerRadius: Radius.button))
+                .accessibilityIdentifier("editor.environment")
         }
     }
 }

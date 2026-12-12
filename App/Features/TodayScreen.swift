@@ -31,6 +31,14 @@ struct TodayScreen: View {
             page([], candidates: [], empty: true, entries: noPlans)
         }
         .onAppear { if captured == "today-dock-open" { expanded = true } }
+        .toolbar {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Button { sheet(.scratchNotes(nil)) } label: { Label("脱線メモ", systemImage: "note.text") }
+                    .accessibilityIdentifier("today.scratch")
+                Button { sheet(.settings) } label: { Label("設定", systemImage: "gearshape") }
+                    .accessibilityIdentifier("today.settings")
+            }
+        }
         .sensoryFeedback(.success, trigger: feedback)
         .operationAlert($error)
         .confirmationDialog("計画を選ぶ", isPresented: Binding(

@@ -1,0 +1,123 @@
+import Foundation
+import HookHackCore
+
+nonisolated enum HookRecipe: String, CaseIterable, Hashable {
+    case manual, widget, control, siri, time, live
+    case appOpened, charger, arrival, nfc, alarm, focus, bluetooth, workout, incoming
+    case screenTime, nativeSensors
+
+    var source: HookSource? {
+        switch self {
+        case .manual: .manual
+        case .widget: .widget
+        case .control: .control
+        case .time: .notification
+        case .live: .liveActivity
+        case .screenTime, .nativeSensors: nil
+        default: .shortcut
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .manual: "アプリの中"
+        case .widget: "ホーム画面とロック画面"
+        case .control: "コントロールセンター・アクションボタン"
+        case .siri: "Siri・Spotlight・ショートカット"
+        case .time: "時刻の通知"
+        case .live: "実行中の儀式"
+        case .appOpened: "動画やSNSを開いた"
+        case .charger: "寝る前に充電した"
+        case .arrival: "帰宅した、職場に着いた"
+        case .nfc: "タグにかざした"
+        case .alarm: "アラームを止めた、起きた"
+        case .focus: "集中モードを切り替えた"
+        case .bluetooth: "イヤホンをつないだ、車に乗った"
+        case .workout: "運動を終えた"
+        case .incoming: "特定の通知が届いた"
+        case .screenTime: "選んだアプリの制限"
+        case .nativeSensors: "アプリ内のアラーム・場所・NFC"
+        }
+    }
+
+    var condition: String? {
+        switch self {
+        case .appOpened: "「アプリ」で対象を選び、開いたときを条件にする"
+        case .charger: "「充電器」で「接続されている」を選ぶ"
+        case .arrival: "「到着」か「出発」で場所を選ぶ"
+        case .nfc: "「NFC」でタグを読み取る"
+        case .alarm: "「アラーム」か「睡眠」でタイミングを選ぶ"
+        case .focus: "対象の集中モードと切り替わるタイミングを選ぶ"
+        case .bluetooth: "「Bluetooth」か「CarPlay」で接続先を選ぶ"
+        case .workout: "「Apple Watchワークアウト」で終了時を選ぶ"
+        case .incoming: "「通知」で対象を選ぶ（iOS 27以降）"
+        default: nil
+        }
+    }
+
+    func availability(for plan: Plan) -> String? {
+        switch self {
+        case .screenTime: return "次の版で対応予定。Screen Timeの許可が必要です。"
+        case .nativeSensors: return "次の版で対応予定。場所やタグはShortcutsの出来事でもつなげられます。"
+        case .live where plan.kind != .ritual: return "儀式の計画で使えます。"
+        case .time where !plan.content.cue.kind.hasSchedule: return "時刻または日課をきっかけにした計画で使えます。"
+        case .incoming:
+            if #available(iOS 27.0, *) { return nil }
+            return "通知を条件にするにはiOS 27以降が必要です。"
+        default: return nil
+        }
+    }
+
+    func steps(for plan: Plan) -> [String] {
+        let action: String
+        switch plan.kind {
+        case .build: action = "機会を記録"
+        case .replace: action = "1拍おく"
+        case .ritual: action = "儀式を始める"
+        }
+        if let condition {
+            return ["Shortcutsで「オートメーション」を開く", condition,
+                    "フックハックの「\(action)」を追加する", "計画に「\(plan.content.title)」を選ぶ"]
+        }
+        switch self {
+        case .manual: return ["フックハックの「今日」を開く", "「\(plan.content.title)」から記録する"]
+        case .widget: return ["ホーム画面またはロック画面の編集を開く", "フックハックのウィジェットを追加する",
+                              "ウィジェットの計画を選ぶ"]
+        case .control: return ["コントロールセンターの編集、または設定の「アクションボタン」を開く",
+                               "フックハックの「\(plan.kind == .replace ? "1拍おく" : "機会を記録")」と計画を選ぶ"]
+        case .siri: return ["Shortcutsでフックハックの操作を探す", "「\(action)」の計画を選んで保存する",
+                            "Siriに名前を伝えるか、Spotlightで探す"]
+        case .time: return ["計画の編集で時刻または日課を選ぶ", "通知を「毎回」または「間引く」にして、通知を許可する"]
+        case .live: return ["儀式を始める", "ロック画面で今の手順と残り時間を見る"]
+        default: return []
+        }
+    }
+
+    var stop: String {
+        if condition != nil { return "Shortcutsでこのオートメーションを開き、無効にする。" }
+        switch self {
+        case .manual: return "記録したいときだけ「今日」から開く。"
+        case .widget: return "画面の編集からウィジェットを取り除く。"
+        case .control: return "コントロールを取り除くか、アクションボタンの割り当てを変える。"
+        case .siri: return "Shortcutsで作成したショートカットを削除する。"
+        case .time: return "計画の編集で通知を「オフ」にする。"
+        case .live: return "儀式を終えるか、設定でライブアクティビティをオフにする。"
+        default: return ""
+        }
+    }
+
+    static func ordered(for kind: PlanKind) -> [Self] {
+        let first: [Self]
+        switch kind {
+        case .build: first = [.manual, .nfc, .arrival, .widget, .focus, .bluetooth, .workout]
+        case .replace: first = [.appOpened, .control, .manual, .incoming]
+        case .ritual: first = [.charger, .alarm, .live, .time, .focus]
+        }
+        return first + allCases.filter { !first.contains($0) }
+    }
+}
+
+nonisolated struct RecipeSelection: Hashable {
+    let recipe: HookRecipe
+    var bindingID: String? = nil
+}

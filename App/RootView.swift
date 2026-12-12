@@ -9,14 +9,24 @@ extension EnvironmentValues {
 
 enum HomeTab: Hashable { case today, plans, review }
 
+enum PlanDestination: Hashable {
+    case detail(String), history(String), hooks(String), recipe(String, RecipeSelection)
+}
+
 enum AppSheet: Identifiable {
     case editor(PlanKind, Plan?)
     case record(String, Opportunity?, Bool)
+    case historyRecord(Opportunity)
+    case settings
+    case scratchNotes(String?)
 
     var id: String {
         switch self {
         case let .editor(kind, plan): "editor.\(plan?.id ?? kind.rawValue)"
         case let .record(id, record, _): "record.\(record?.id ?? id)"
+        case let .historyRecord(row): "history.record.\(row.id)"
+        case .settings: "settings"
+        case let .scratchNotes(runID): "scratch.\(runID ?? "today")"
         }
     }
 }
@@ -26,6 +36,7 @@ struct RootView: View {
     @Environment(\.accessibilityReduceMotion) private var systemMotion
     @Environment(\.scenePhase) private var scene
     @State private var tab: HomeTab = .today
+    @State private var cache = StorePageCache()
 
     var body: some View {
         TabView(selection: $tab) {
@@ -34,11 +45,12 @@ struct RootView: View {
             Tab("計画", systemImage: "list.bullet.rectangle", value: HomeTab.plans) { PlanStack(tab: .plans) }
                 .accessibilityIdentifier("tab.plans")
             Tab("ふりかえり", systemImage: "calendar", value: HomeTab.review) {
-                NavigationStack { ReviewScreen().navigationTitle("ふりかえり") }
+                NavigationStack { ReviewScreen() }
             }
             .accessibilityIdentifier("tab.review")
         }
         .environment(\.hookReduceMotion, systemMotion || model.settings.reduceMotion)
+        .environment(cache)
         .foregroundStyle(Ink.ink)
         .tint(Ink.accent)
         .preferredColorScheme(.light)
@@ -50,7 +62,8 @@ struct RootView: View {
             Task { await model.reload() }
         }
         .onAppear {
-            if model.settings.capture == "review-empty" { tab = .review }
+            if let target = model.settings.capture,
+               ["review", "review-empty", "review-row-open", "reflection-sheet"].contains(target) { tab = .review }
             if model.settings.capture == "plans" { tab = .plans }
         }
     }
@@ -60,7 +73,7 @@ private struct PlanStack: View {
     @Environment(AppModel.self) private var model
     @Environment(\.hookReduceMotion) private var reduced
     @Namespace private var cards
-    @State private var path: [String] = []
+    @State private var path: [PlanDestination] = []
     @State private var sheet: AppSheet?
     @State private var didRoute = false
     let tab: HomeTab
@@ -75,20 +88,34 @@ private struct PlanStack: View {
                 }
             }
             .navigationTitle(tab == .today ? "今日" : "計画")
-            .navigationDestination(for: String.self) { id in
-                let detail = DetailScreen(id: id, sheet: { sheet = $0 })
-                if reduced {
-                    detail.modifier(DetailFade())
-                } else {
-                    detail.navigationTransition(.zoom(sourceID: id, in: cards))
+            .navigationDestination(for: PlanDestination.self) { destination in
+                switch destination {
+                case let .detail(id):
+                    let detail = DetailScreen(id: id, sheet: { sheet = $0 }, open: { path.append($0) })
+                    if reduced {
+                        detail.modifier(DetailFade())
+                    } else {
+                        detail.navigationTransition(.zoom(sourceID: id, in: cards))
+                    }
+                case let .history(id):
+                    HistoryScreen(planID: id) { sheet = .historyRecord($0) }
+                case let .hooks(id):
+                    HookConnectionsScreen(planID: id) { path.append(.recipe(id, $0)) }
+                case let .recipe(id, selection):
+                    HookRecipeScreen(planID: id, selection: selection)
                 }
             }
         }
         .sheet(item: $sheet) { route in
             NavigationStack {
                 switch route {
-                case let .editor(kind, plan): EditorScreen(kind: kind, plan: plan)
+                case let .editor(kind, plan):
+                    EditorScreen(kind: kind, plan: plan, defaultReminder: HookPreferences.reminder(model.settings))
                 case let .record(id, record, choose): RecordScreen(planID: id, record: record, canChoose: choose)
+                case let .historyRecord(row):
+                    RecordScreen(planID: row.planID, record: row, canChoose: false, fromHistory: true)
+                case .settings: SettingsScreen().defaultAppStorage(HookPreferences.defaults(model.settings))
+                case let .scratchNotes(runID): ScratchNotesScreen(runID: runID)
                 }
             }
             .foregroundStyle(Ink.ink)
@@ -103,7 +130,13 @@ private struct PlanStack: View {
             case "record-sheet": sheet = .record(plan.id, nil, true)
             case "editor-cue": sheet = .editor(.build, nil)
             case "editor-summary": sheet = .editor(plan.kind, plan)
-            case "plan-detail": path = [plan.id]
+            case "plan-detail": path = [.detail(plan.id)]
+            case "history": path = [.detail(plan.id), .history(plan.id)]
+            case "hook-connections": path = [.detail(plan.id), .hooks(plan.id)]
+            case "hook-recipe":
+                path = [.detail(plan.id), .hooks(plan.id), .recipe(plan.id, RecipeSelection(recipe: .nfc))]
+            case "settings": sheet = .settings
+            case "scratch-notes": sheet = .scratchNotes(nil)
             default: break
             }
         }
@@ -112,7 +145,7 @@ private struct PlanStack: View {
     private func open(_ id: String) {
         var transaction = Transaction()
         transaction.disablesAnimations = reduced
-        withTransaction(transaction) { path.append(id) }
+        withTransaction(transaction) { path.append(.detail(id)) }
     }
 }
 
@@ -121,21 +154,6 @@ private struct DetailFade: ViewModifier {
     func body(content: Content) -> some View {
         content.opacity(visible ? 1 : 0).onAppear {
             withAnimation(Motion.fade) { visible = true }
-        }
-    }
-}
-
-struct ReviewScreen: View {
-    var body: some View {
-        ScreenState(key: "review-empty", empty: true) {
-            page
-        } placeholder: { page } emptyView: { page }
-    }
-
-    private var page: some View {
-        PageColumn {
-            EmptyMessage(title: "まだ記録がない")
-                .accessibilityIdentifier("review.empty")
         }
     }
 }

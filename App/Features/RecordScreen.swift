@@ -1,5 +1,6 @@
 import SwiftUI
 import HookHackCore
+import HookHackStore
 
 struct RecordScreen: View {
     @Environment(AppModel.self) private var model
@@ -7,11 +8,13 @@ struct RecordScreen: View {
     @State private var selected: String
     let record: Opportunity?
     let canChoose: Bool
+    let fromHistory: Bool
 
-    init(planID: String, record: Opportunity?, canChoose: Bool) {
+    init(planID: String, record: Opportunity?, canChoose: Bool, fromHistory: Bool = false) {
         _selected = State(initialValue: planID)
         self.record = record
         self.canChoose = canChoose
+        self.fromHistory = fromHistory
     }
 
     var body: some View {
@@ -21,17 +24,27 @@ struct RecordScreen: View {
         let missing = plan == nil || (record.map { row in
             data?.records.contains { $0.id == row.id } != true && data?.candidates.contains { $0.id == row.id } != true
         } ?? false)
-        ScreenState(key: "record-sheet", empty: missing) {
-            if let plan {
-                let existing = record ?? (plan.content.cue.kind.hasSchedule ? data?.scheduled(for: plan) : nil)
-                let version = existing.flatMap { data?.recordVersions[$0.id] } ?? plan.content
-                form(plan: plan, version: version, existing: existing, options: options, selection: $selected)
+        Group {
+            if fromHistory, let record {
+                StorePage(key: "record-sheet", scope: record.id, load: { try await $0.historicalRecord(record.id) },
+                          isEmpty: { $0 == nil || plan == nil }) { entry in
+                    if let entry, let plan {
+                        form(plan: plan, version: entry.version, existing: entry.row, options: [], selection: $selected)
+                    }
+                } placeholder: { placeholder } emptyView: {
+                    PageColumn { EmptyMessage(title: "記録が見つかりません") }
+                }
+            } else {
+                ScreenState(key: "record-sheet", empty: missing) {
+                    if let plan {
+                        let existing = record ?? (plan.content.cue.kind.hasSchedule ? data?.scheduled(for: plan) : nil)
+                        let version = existing.flatMap { data?.recordVersions[$0.id] } ?? plan.content
+                        form(plan: plan, version: version, existing: existing, options: options, selection: $selected)
+                    }
+                } placeholder: { placeholder } emptyView: {
+                    PageColumn { EmptyMessage(title: "記録する計画が見つかりません", symbol: "square.and.pencil") }
+                }
             }
-        } placeholder: {
-            form(plan: Fixture.reading, version: Fixture.reading.content, existing: nil, options: Fixture.plans,
-                 selection: .constant(Fixture.plans.first?.id ?? selected))
-        } emptyView: {
-            PageColumn { EmptyMessage(title: "記録する計画が見つかりません", symbol: "square.and.pencil") }
         }
         .navigationTitle("記録")
         .navigationBarTitleDisplayMode(.inline)
@@ -40,6 +53,11 @@ struct RecordScreen: View {
                 Button("閉じる") { dismiss() }.accessibilityIdentifier("record.close")
             }
         }
+    }
+
+    private var placeholder: some View {
+        form(plan: Fixture.reading, version: Fixture.reading.content, existing: nil, options: Fixture.plans,
+             selection: .constant(Fixture.plans.first?.id ?? selected))
     }
 
     private func form(plan: Plan, version: PlanContent, existing: Opportunity?, options: [Plan],
@@ -52,7 +70,7 @@ struct RecordScreen: View {
                 .frame(minHeight: Space.hit)
                 .accessibilityIdentifier("record.plan")
             }
-            RecordForm(plan: plan, version: version, existing: existing)
+            RecordForm(plan: plan, version: version, existing: existing, fromHistory: fromHistory)
                 .id(plan.id)
         }
     }
@@ -62,6 +80,7 @@ private struct RecordForm: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     let plan: Plan
+    let fromHistory: Bool
     @State private var version: PlanContent
     @State private var revision: Int
     @State private var original: Opportunity?
@@ -77,8 +96,9 @@ private struct RecordForm: View {
     @State private var saving = false
     @State private var error: String?
 
-    init(plan: Plan, version: PlanContent, existing: Opportunity?) {
+    init(plan: Plan, version: PlanContent, existing: Opportunity?, fromHistory: Bool) {
         self.plan = plan
+        self.fromHistory = fromHistory
         _version = State(initialValue: version)
         _revision = State(initialValue: existing?.revision ?? plan.revision)
         _original = State(initialValue: existing)
@@ -177,8 +197,9 @@ private struct RecordForm: View {
                         occurredAt: now, unit: version.unit
                     )
                     row.outcome = result
-                    row.startedAt = result == .started ? (row.startedAt ?? now) : nil
+                    row.startedAt = result == .started ? (row.startedAt ?? (fromHistory ? row.occurredAt : now)) : nil
                     row.amount = quantity
+                    if quantity != nil, row.unit == nil { row.unit = version.unit }
                     row.usedMini = mini
                     row.usedFallback = fallback
                     row.prompted = prompted

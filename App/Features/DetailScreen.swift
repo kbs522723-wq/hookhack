@@ -13,6 +13,7 @@ struct DetailScreen: View {
     @State private var reload = 0
     let id: String
     let sheet: (AppSheet) -> Void
+    let open: (PlanDestination) -> Void
 
     var body: some View {
         let plan = model.data?.plan(id)
@@ -84,13 +85,19 @@ struct DetailScreen: View {
                 }
             }
             PaperCard {
-                Label("フックの接続", systemImage: "link").frame(minHeight: Space.hit)
+                Button { open(.hooks(id)) } label: {
+                    Label("フックの接続", systemImage: "link")
+                        .frame(maxWidth: .infinity, minHeight: Space.hit, alignment: .leading).contentShape(Rectangle())
+                }
                     .accessibilityIdentifier("detail.hooks")
                 Divider()
-                Label("履歴", systemImage: "clock").frame(minHeight: Space.hit)
+                Button { open(.history(id)) } label: {
+                    Label("履歴", systemImage: "clock")
+                        .frame(maxWidth: .infinity, minHeight: Space.hit, alignment: .leading).contentShape(Rectangle())
+                }
                     .accessibilityIdentifier("detail.history")
             }
-            .foregroundStyle(Ink.sub(contrast)).disabled(true)
+            .buttonStyle(.plain).foregroundStyle(Ink.accent)
             Button("編集") { sheet(.editor(plan.kind, plan)) }.buttonStyle(HookButton())
                 .accessibilityIdentifier("detail.edit")
             Button(plan.status == .active ? "休止" : "再開") { toggle(plan) }.buttonStyle(HookButton())

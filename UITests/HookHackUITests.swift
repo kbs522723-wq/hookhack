@@ -35,9 +35,6 @@ final class HookHackUITests: XCTestCase {
         tap("tab.plans", in: app)
         _ = first(app, prefix: "plans.detail.")
         attachScreenshot(named: "plans")
-        tap("tab.review", in: app)
-        _ = element("review.empty", in: app)
-        attachScreenshot(named: "review-empty")
     }
 
     @MainActor
@@ -65,6 +62,10 @@ final class HookHackUITests: XCTestCase {
     @MainActor
     func testCreatePlanFromEmptyToday() {
         let app = launch(seed: "empty")
+        tap("tab.review", in: app)
+        _ = element("review.empty", in: app)
+        attachScreenshot(named: "review-empty")
+        tap("tab.today", in: app)
         _ = element("today.create.build", in: app)
         attachScreenshot(named: "today-empty")
         tap("today.create.build", in: app)
@@ -93,7 +94,8 @@ final class HookHackUITests: XCTestCase {
         let id = String(card.identifier.dropFirst("plans.detail.".count))
         card.press(forDuration: 0.8)
         tap("plans.status.\(id)", in: app)
-        waitForLabel("休止中", on: card)
+        let paused = expectation(for: NSPredicate(format: "value CONTAINS %@", "休止中"), evaluatedWith: card)
+        wait(for: [paused], timeout: 10)
         card.tap()
         let status = scrollTo("detail.status", inside: "detail.scroll", in: app)
         XCTAssertEqual(status.label, "再開")
@@ -104,11 +106,122 @@ final class HookHackUITests: XCTestCase {
     }
 
     @MainActor
+    func testReviewPeriodsAndReflection() {
+        let app = launch(seed: "sample")
+        tap("tab.review", in: app)
+        let row = first(app, prefix: "review.row.")
+        let plan = String(row.identifier.dropFirst("review.row.".count))
+        let starts = element("review.started.\(plan)", in: app)
+        waitForLabel("始めた、3回", on: starts)
+        attachScreenshot(named: "review")
+        tap("review.period.previous", in: app)
+        waitForLabel("始めた、5回", on: starts)
+        tap("review.period.four", in: app)
+        waitForLabel("始めた、16回", on: starts)
+        tap("review.period.current", in: app)
+        row.tap()
+        waitForLabel("3回中3回", on: element("review.rates.\(plan)", in: app))
+        attachScreenshot(named: "review-row-open")
+        let finding = scrollTo("review.finding.\(plan)", inside: "review.scroll", in: app)
+        finding.tap()
+        _ = element("editor.cue", in: app)
+        _ = element("editor.save", in: app)
+        tap("editor.close", in: app)
+        let reflection = scrollTo("review.reflect.\(plan)", inside: "review.scroll", in: app)
+        reflection.tap()
+        _ = element("reflection.question.1", in: app)
+        attachScreenshot(named: "reflection-sheet")
+        let note = scrollTo("reflection.note", inside: "reflection.scroll", in: app)
+        note.tap()
+        note.typeText("Move the book")
+        scrollTo("reflection.save", inside: "reflection.scroll", in: app).tap()
+        scrollTo("review.reflect.\(plan)", inside: "review.scroll", in: app).tap()
+        XCTAssertEqual(element("reflection.note", in: app).value as? String, "Move the book")
+    }
+
+    @MainActor
+    func testHistoryEditsAnEarlierDay() {
+        let app = launch(seed: "sample")
+        first(app, prefix: "today.detail.").tap()
+        scrollTo("detail.history", inside: "detail.scroll", in: app).tap()
+        let entry = first(app, prefix: "history.row.")
+        let id = String(entry.identifier.dropFirst("history.row.".count))
+        XCTAssertTrue(entry.label.contains("2026-12-16"))
+        attachScreenshot(named: "history")
+        entry.tap()
+        tap("record.result.skipped", in: app)
+        scrollTo("record.save", inside: "record.scroll", in: app).tap()
+        waitForLabel("確定・見送った", on: entry)
+        tap("history.delete.\(id)", in: app)
+        tap("history.confirmDelete", in: app)
+        let removed = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: app.buttons["history.row.\(id)"])
+        wait(for: [removed], timeout: 5)
+    }
+
+    @MainActor
+    func testHookReceivesTestSignal() {
+        let app = launch(seed: "sample")
+        let card = first(app, prefix: "today.detail.")
+        let plan = String(card.identifier.dropFirst("today.detail.".count))
+        card.tap()
+        scrollTo("detail.hooks", inside: "detail.scroll", in: app).tap()
+        _ = element("hooks.recipe.manual", in: app)
+        attachScreenshot(named: "hook-connections")
+        scrollTo("hooks.recipe.nfc", inside: "hooks.scroll", in: app).tap()
+        _ = element("hook.add", in: app)
+        attachScreenshot(named: "hook-recipe")
+        tap("hook.add", in: app)
+        waitForLabel("未受信", on: element("hook.received", in: app))
+        scrollTo("hook.test", inside: "hook.scroll", in: app).tap()
+        scrollTo("hook.sendTest", inside: "hook.scroll", in: app).tap()
+        waitForLabel("2026/12/17 09:41", on: element("hook.received", in: app))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        first(app, prefix: "hooks.binding.").tap()
+        waitForLabel("2026/12/17 09:41", on: element("hook.received", in: app))
+        tap("tab.review", in: app)
+        waitForLabel("結果不明、0回", on: element("review.unknown.\(plan)", in: app))
+    }
+
+    @MainActor
+    func testSettingsAndScratchNotes() {
+        let app = launch(seed: "sample")
+        tap("today.settings", in: app)
+        _ = element("settings.authorization", in: app)
+        attachScreenshot(named: "settings")
+        tap("settings.close", in: app)
+        tap("today.scratch", in: app)
+        _ = element("scratch.empty", in: app)
+        let text = element("scratch.text", in: app)
+        text.tap()
+        text.typeText("Return book\n")
+        let resolve = first(app, prefix: "scratch.resolve.")
+        let id = String(resolve.identifier.dropFirst("scratch.resolve.".count))
+        tap("scratch.close", in: app)
+        tap("today.scratch", in: app)
+        _ = first(app, prefix: "scratch.resolve.")
+        attachScreenshot(named: "scratch-notes")
+        resolve.tap()
+        tap("scratch.resolved", in: app)
+        waitForLabel("Return book", on: element("scratch.done.\(id)", in: app))
+        tap("scratch.close", in: app)
+        tap("today.settings", in: app)
+        scrollTo("settings.delete", inside: "settings.scroll", in: app).tap()
+        tap("settings.confirmDelete", in: app)
+        tap("settings.close", in: app)
+        _ = element("today.create.build", in: app)
+        tap("today.scratch", in: app)
+        _ = element("scratch.empty", in: app)
+    }
+
+    @MainActor
     func testHeldSkeletons() {
         let targets = [
             ("today", "today"), ("today-dock-open", "today"), ("record-sheet", "record-sheet"),
             ("plans", "plans"), ("editor-cue", "editor-cue"), ("editor-summary", "editor-summary"),
-            ("plan-detail", "plan-detail"), ("review-empty", "review-empty"), ("today-empty", "today")
+            ("plan-detail", "plan-detail"), ("review-empty", "review-empty"), ("today-empty", "today"),
+            ("review", "review"), ("review-row-open", "review-row-open"), ("reflection-sheet", "reflection-sheet"),
+            ("history", "history"), ("hook-connections", "hook-connections"), ("hook-recipe", "hook-recipe"),
+            ("settings", "settings"), ("scratch-notes", "scratch-notes")
         ]
         for (screen, key) in targets {
             let app = launch(seed: "sample", extra: ["-skeletonHold", "-skeletonPhase", "0.5", "-captureScreen", screen])

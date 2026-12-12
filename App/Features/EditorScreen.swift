@@ -15,15 +15,18 @@ struct EditorScreen: View {
     @State private var error: String?
     @FocusState private var focused: Bool
     let plan: Plan?
+    let reviewField: ReviewEditField?
 
-    init(kind: PlanKind, plan: Plan?) {
+    init(kind: PlanKind, plan: Plan?, reviewField: ReviewEditField? = nil, defaultReminder: ReminderMode = .off) {
         self.plan = plan
-        _draft = State(initialValue: plan?.content ?? PlanContent(title: "", kind: kind, cue: Cue(), firstAction: ""))
+        self.reviewField = reviewField
+        _draft = State(initialValue: plan?.content ?? PlanContent(title: "", kind: kind, cue: Cue(),
+                                                                  firstAction: "", reminder: defaultReminder))
     }
 
     var body: some View {
         let missing = plan.map { model.data?.plan($0.id) == nil } ?? false
-        ScreenState(key: "editor-\(step.rawValue)", empty: missing) {
+        ScreenState(key: reviewField == nil ? "editor-\(step.rawValue)" : "editor-finding", empty: missing) {
             fields($draft)
         } placeholder: { fields(.constant(plan?.content ?? Fixture.reading.content)) } emptyView: {
             PageColumn { EmptyMessage(title: "計画が見つかりません", symbol: "list.bullet") }
@@ -51,32 +54,42 @@ struct EditorScreen: View {
 
     private func fields(_ value: Binding<PlanContent>) -> some View {
         PageColumn {
-            switch step {
-            case .cue:
-                HookField(title: "きっかけ", text: value.cue.text, prompt: "夕食の食器を下げたら", id: "editor.cue")
-                    .focused($focused).submitLabel(.next)
-                    .onSubmit { if value.wrappedValue.cue.text.nonempty != nil { move(.action) } }
-                next(disabled: value.wrappedValue.cue.text.nonempty == nil, to: .action)
-            case .action:
-                HookField(title: "最初の一動作", text: value.firstAction, prompt: "しおりのページを開く", id: "editor.action")
-                    .focused($focused).submitLabel(.next)
-                    .onSubmit { if value.wrappedValue.firstAction.nonempty != nil { move(.summary) } }
-                next(disabled: value.wrappedValue.firstAction.nonempty == nil, to: .summary)
-            case .summary:
-                PaperCard {
-                    Text("計画の確認").font(.headline).skeletonInk()
-                    Text(value.wrappedValue.sentence).font(.title3).skeletonInk()
-                        .accessibilityIdentifier("editor.summary")
-                }
-                DisclosureGroup("必要なら足す", isExpanded: $expanded) {
-                    EditorOptions(draft: value).padding(.top, Space.pad)
-                }
-                .padding(Space.pad)
-                .background(Ink.paper, in: .rect(cornerRadius: Radius.card))
-                .accessibilityIdentifier("editor.options")
+            if let reviewField {
+                EditorOptions(draft: value).reviewFields(reviewField)
                 Button("保存") { save() }.buttonStyle(HookButton(primary: true))
-                    .disabled(saving).accessibilityIdentifier("editor.save")
+                    .disabled(saving || value.wrappedValue.cue.text.nonempty == nil).accessibilityIdentifier("editor.save")
+            } else {
+                wizard(value)
             }
+        }
+    }
+
+    @ViewBuilder private func wizard(_ value: Binding<PlanContent>) -> some View {
+        switch step {
+        case .cue:
+            HookField(title: "きっかけ", text: value.cue.text, prompt: "夕食の食器を下げたら", id: "editor.cue")
+                .focused($focused).submitLabel(.next)
+                .onSubmit { if value.wrappedValue.cue.text.nonempty != nil { move(.action) } }
+            next(disabled: value.wrappedValue.cue.text.nonempty == nil, to: .action)
+        case .action:
+            HookField(title: "最初の一動作", text: value.firstAction, prompt: "しおりのページを開く", id: "editor.action")
+                .focused($focused).submitLabel(.next)
+                .onSubmit { if value.wrappedValue.firstAction.nonempty != nil { move(.summary) } }
+            next(disabled: value.wrappedValue.firstAction.nonempty == nil, to: .summary)
+        case .summary:
+            PaperCard {
+                Text("計画の確認").font(.headline).skeletonInk()
+                Text(value.wrappedValue.sentence).font(.title3).skeletonInk()
+                    .accessibilityIdentifier("editor.summary")
+            }
+            DisclosureGroup("必要なら足す", isExpanded: $expanded) {
+                EditorOptions(draft: value).padding(.top, Space.pad)
+            }
+            .padding(Space.pad)
+            .background(Ink.paper, in: .rect(cornerRadius: Radius.card))
+            .accessibilityIdentifier("editor.options")
+            Button("保存") { save() }.buttonStyle(HookButton(primary: true))
+                .disabled(saving).accessibilityIdentifier("editor.save")
         }
     }
 

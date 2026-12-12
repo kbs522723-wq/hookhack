@@ -54,6 +54,7 @@ struct PlansScreen: View {
                             }
                             .buttonStyle(.plain)
                             .accessibilityIdentifier("plans.detail.\(plan.id)")
+                            .accessibilityValue(plan.status == .paused ? "休止中" : "")
                             .contextMenu {
                                 Button(plan.status == .paused ? "再開" : "休止") { toggle(plan) }
                                     .accessibilityIdentifier("plans.status.\(plan.id)")
