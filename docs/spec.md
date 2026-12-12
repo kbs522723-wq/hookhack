@@ -49,7 +49,7 @@ OS に入っている SQLite を直接使う。ファイルは App Group の共�
 | テーブル | 主な列 |
 |---|---|
 | `plan` | `id` 主キー、`kind`、`status`（`active` / `paused` / `archived`）、`sort`、`revision`、`content`、`created_at`、`updated_at` |
-| `plan_revision` | `plan_id`、`revision`、`valid_from`、`content`。主キーは（`plan_id`, `revision`） |
+| `plan_revision` | `plan_id`、`revision`、`valid_from`、`status`、`content`。主キーは（`plan_id`, `revision`）。内容の編集でも、休止と再開でも1行増える。過去の休止期間を「予定」の数から外すために使う |
 | `hook_binding` | `id`、`plan_id`、`source`、`label`、`enabled`、`last_test_at`、`created_at` |
 | `signal` | `id`、`plan_id`、`binding_id`、`source`、`received_at`、`is_test`、`operation_id`（一意）、`opportunity_id` |
 | `opportunity` | `id`、`plan_id`、`revision`、`local_day`（`YYYY-MM-DD`）、`origin`（`scheduled` / `signal` / `manual` / `fallback`）、`occurred_at`、`outcome`（`unknown` / `started` / `skipped` / `none`）、`prompted`、`started_at`、`amount`、`unit`、`used_mini`、`used_fallback`、`used_enjoyment`、`old_behavior`（`unknown` / `yes` / `no`）、`substitute`（`unknown` / `yes` / `no`）、`relief_tag`、`automatic`（`yes` / `partly` / `no`）、`note`、`created_at`、`updated_at` |
