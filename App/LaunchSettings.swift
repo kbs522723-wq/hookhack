@@ -11,6 +11,8 @@ nonisolated struct LaunchSettings: Sendable {
     let hold: Bool
     let phase: Double?
     let reduceMotion: Bool
+    /// 地の明暗を止める。画面のテストが、終わらない動きを待ち続けないようにする。
+    let stillBackdrop: Bool
     let capture: String?
     let group: String?
 
@@ -30,6 +32,7 @@ nonisolated struct LaunchSettings: Sendable {
         hold = arguments.contains("-skeletonHold")
         phase = value("-skeletonPhase").flatMap(Double.init).flatMap { (0...1).contains($0) ? $0 : nil }
         reduceMotion = arguments.contains("-reduceMotion")
+        stillBackdrop = arguments.contains("-stillBackdrop")
         // 骨格を操作せず、撮影対象の画面へ直接入る。
         capture = seed != nil && hold ? value("-captureScreen") : nil
         group = Bundle.main.object(forInfoDictionaryKey: "HookHackAppGroup") as? String

@@ -51,7 +51,8 @@ struct Backdrop: View {
         ZStack {
             Ink.canvas
             if !solid {
-                let frozen = reduced || (model.settings.hold && model.settings.phase != nil)
+                let frozen = reduced || model.settings.stillBackdrop
+                    || (model.settings.hold && model.settings.phase != nil)
                 TimelineView(.animation(minimumInterval: 1 / 12, paused: frozen)) { context in
                     let t = frozen ? 0 : sin(context.date.timeIntervalSinceReferenceDate * .pi / Motion.daylight)
                     LinearGradient(colors: [Ink.accent.opacity(0.05), .clear, Ink.sand.opacity(0.14)],

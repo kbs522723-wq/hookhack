@@ -17,6 +17,7 @@ private struct SkeletonInk: ViewModifier {
                     let range = proxy.frame(in: .named("skeletonPage"))
                     let span = max(1, proxy.bounds(of: .named("skeletonPage"))?.size.width ?? bounds.width)
                     let position = CGFloat(phase) * (span * 2.6) - span * 0.5 - range.minX - range.minY * 0.3
+                    // 骨格は、要素の枠をそのまま角丸の面で覆う。要素ごとに描き直す処理を持たない。
                     ZStack(alignment: .leading) {
                         Ink.mutedSurface
                         LinearGradient(colors: [.clear, Ink.paper, .clear], startPoint: .topLeading,
@@ -25,19 +26,6 @@ private struct SkeletonInk: ViewModifier {
                             .offset(x: position)
                     }
                     .frame(width: proxy.size.width, height: proxy.size.height, alignment: .leading)
-                    .mask {
-                        // OS の薄い仮表示から輪郭を取り、骨格の色をそのまま通す。
-                        Canvas { context, _ in
-                            context.addFilter(.alphaThreshold(min: 0.02))
-                            if let ink = context.resolveSymbol(id: 0) {
-                                context.draw(ink, at: .zero, anchor: .topLeading)
-                            }
-                        } symbols: {
-                            content.redacted(reason: .placeholder)
-                                .frame(width: proxy.size.width, height: proxy.size.height)
-                                .tag(0)
-                        }
-                    }
                     .clipShape(.rect(cornerRadius: Radius.choice))
                 }
                 .allowsHitTesting(false)

@@ -26,6 +26,8 @@ def main():
             if exported and readable and (source / exported).exists():
                 # 「01-home_0_<UUID>.png」から連番と UUID を落とす
                 name = re.sub(r"_\d+_[0-9A-Fa-f-]{36}(?=\.[^.]+$)", "", readable)
+                # 成果物に使えない文字（引用符、コロンなど）を落とす。失敗時の添付の名前に入る
+                name = re.sub(r'["`:<>|*?\\/\r\n]+', "_", name).strip() or exported
                 shutil.copyfile(source / exported, destination / name)
                 copied += 1
             for value in node.values():

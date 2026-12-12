@@ -96,7 +96,7 @@ final class HookHackUITests: XCTestCase {
     @MainActor
     private func launch(seed: String, extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-seed", seed, "-now", "2026-12-14T09:41:00+09:00"] + extra
+        app.launchArguments = ["-seed", seed, "-now", "2026-12-14T09:41:00+09:00", "-stillBackdrop"] + extra
         app.launch()
         return app
     }
