@@ -55,7 +55,7 @@ struct DetailScreen: View {
                 Text(plan.content.title).font(.title2.weight(.semibold)).skeletonInk()
                 Text(plan.content.sentence).skeletonInk().accessibilityIdentifier("detail.sentence")
                 if plan.status == .paused { Label("休止中", systemImage: "pause").skeletonInk() }
-                Button("試す") { rehearsing = true }.buttonStyle(HookButton(primary: true))
+                Button("試す") { rehearsing = true }.buttonStyle(HookButton())
                     .accessibilityIdentifier("detail.rehearse")
             }
             PaperCard {

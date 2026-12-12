@@ -3,6 +3,7 @@ import HookHackCore
 
 struct TodayScreen: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.colorSchemeContrast) private var contrast
     @State private var pendingStarts = Set<String>()
     @State private var expanded = false
     @State private var error: String?
@@ -42,9 +43,40 @@ struct TodayScreen: View {
     }
 
     private func page(_ plans: [Plan], candidates: [Opportunity], empty: Bool, entries: Bool) -> some View {
-        PageColumn {
+        VStack(spacing: Space.small) {
+            planList(plans, candidates: candidates, empty: empty, entries: entries)
+            if !entries && (!empty || model.data?.plans.contains { $0.status == .active } == true) {
+                TodayDock(expanded: $expanded,
+                          hasRitual: !activePlans(.ritual).isEmpty || model.settings.hold,
+                          hasReplace: !activePlans(.replace).isEmpty || model.settings.hold,
+                          record: {
+                              if let id = (plans.first ?? model.data?.plans.first { $0.status == .active })?.id {
+                                  sheet(.record(id, nil, true))
+                              }
+                          }, choose: openKind)
+                .padding(.horizontal, Space.page)
+                .padding(.bottom, Space.small)
+            }
+        }
+    }
+
+    private var dateLine: some View {
+        let calendar = model.settings.calendar
+        let style = Date.VerbatimFormatStyle(
+            format: "\(month: .defaultDigits)月\(day: .defaultDigits)日 \(weekday: .wide)",
+            locale: Locale(identifier: "ja_JP"), timeZone: calendar.timeZone, calendar: calendar
+        )
+        return Text(verbatim: model.now.formatted(style))
+            .font(.subheadline).foregroundStyle(Ink.sub(contrast)).lineLimit(1).skeletonInk()
+            .accessibilityIdentifier("today.date")
+    }
+
+    private func planList(_ plans: [Plan], candidates: [Opportunity], empty: Bool, entries: Bool) -> some View {
+        let firstUnrecorded = plans.first { model.data?.latest(for: $0) == nil }
+        return PageColumn {
+            dateLine
             if empty {
-                EmptyMessage(title: entries ? "最初の計画をつくる" : "今日の計画はありません", symbol: "sun.max")
+                EmptyMessage(title: entries ? "最初の計画をつくる" : "今日の計画はありません")
                     .accessibilityIdentifier("today.empty")
                 if entries { KindEntries(prefix: "today.create") { sheet(.editor($0, nil)) } }
             } else {
@@ -67,27 +99,14 @@ struct TodayScreen: View {
                     }
                 }
                 ForEach(Array(plans.enumerated()), id: \.element.id) { index, plan in
-                    row(plan).enterRow("today.\(plan.id)", index: index)
+                    row(plan, primary: plan.id == firstUnrecorded?.id)
+                        .enterRow("today.\(plan.id)", index: index)
                 }
-            }
-        }
-        .safeAreaInset(edge: .bottom, spacing: Space.small) {
-            if !entries && (!empty || model.data?.plans.contains { $0.status == .active } == true) {
-                TodayDock(expanded: $expanded,
-                          hasRitual: !activePlans(.ritual).isEmpty || model.settings.hold,
-                          hasReplace: !activePlans(.replace).isEmpty || model.settings.hold,
-                          record: {
-                              if let id = (plans.first ?? model.data?.plans.first { $0.status == .active })?.id {
-                                  sheet(.record(id, nil, true))
-                              }
-                          }, choose: openKind)
-                .padding(.horizontal, Space.page)
-                .padding(.bottom, Space.small)
             }
         }
     }
 
-    private func row(_ plan: Plan) -> some View {
+    private func row(_ plan: Plan, primary: Bool) -> some View {
         let last = model.data?.latest(for: plan)
         let started = last?.outcome == .started
         return PaperCard {
@@ -113,7 +132,7 @@ struct TodayScreen: View {
                     Text(started ? "量を足す・記録を直す" : "始めた")
                 }
             }
-            .buttonStyle(HookButton(primary: !started))
+            .buttonStyle(HookButton(primary: primary))
             .accessibilityIdentifier(started ? "today.edit.\(plan.id)" : "today.start.\(plan.id)")
             if let last, !started {
                 Button("記録を直す") { sheet(.record(plan.id, last, false)) }

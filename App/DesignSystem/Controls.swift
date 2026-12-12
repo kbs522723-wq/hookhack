@@ -18,17 +18,22 @@ struct HookButton: ButtonStyle {
     @Environment(\.hookReduceMotion) private var reduced
     @Environment(\.isEnabled) private var enabled
     @Environment(\.redactionReasons) private var redaction
+    @Environment(\.colorSchemeContrast) private var contrast
     let primary: Bool
     init(primary: Bool = false) { self.primary = primary }
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.font(.headline)
+        let shape = RoundedRectangle(cornerRadius: Radius.button)
+        let fill = primary ? Ink.accent : Ink.paper
+        return configuration.label.font(.headline)
             .skeletonInk()
-            .foregroundStyle(primary ? Ink.paper : Ink.ink)
+            .foregroundStyle(primary ? Ink.paper : Ink.accent)
             .padding(.horizontal, Space.pad)
             .frame(minWidth: Space.hit, maxWidth: .infinity, minHeight: Space.hit)
-            .background(primary && redaction.isEmpty ? Ink.accent : Ink.mutedSurface,
-                        in: .rect(cornerRadius: Radius.button))
+            .background(redaction.isEmpty ? fill : Ink.mutedSurface, in: shape)
+            .overlay {
+                if !primary && redaction.isEmpty { shape.strokeBorder(Ink.line(contrast)) }
+            }
             .opacity(enabled || !redaction.isEmpty ? 1 : 0.55)
             .scaleEffect(configuration.isPressed && !reduced ? Motion.pressScale : 1)
             .animation(reduced ? nil : Motion.quick, value: configuration.isPressed)
@@ -107,10 +112,12 @@ struct PageColumn<Content: View>: View {
 
 struct EmptyMessage: View {
     let title: String
-    let symbol: String
+    var symbol: String? = nil
     var body: some View {
         PaperCard {
-            Image(systemName: symbol).font(.title2).foregroundStyle(Ink.accent).skeletonInk()
+            if let symbol {
+                Image(systemName: symbol).font(.title2).foregroundStyle(Ink.accent).skeletonInk()
+            }
             Text(title).font(.title3.weight(.semibold)).skeletonInk()
         }
     }

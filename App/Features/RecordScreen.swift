@@ -112,14 +112,13 @@ private struct RecordForm: View {
                 .frame(minHeight: Space.hit).accessibilityIdentifier("record.fallback")
             Toggle("促されて始めた", isOn: $prompted)
                 .frame(minHeight: Space.hit).accessibilityIdentifier("record.prompted")
-            Picker("自然に始められた", selection: $automatic) {
-                Text("未回答").tag(Optional<Automaticity>.none)
-                Text("はい").tag(Optional(Automaticity.yes))
-                Text("一部").tag(Optional(Automaticity.partly))
-                Text("いいえ").tag(Optional(Automaticity.no))
+            Text("自然に始められたか").font(.headline).skeletonInk()
+                .accessibilityIdentifier("record.automatic")
+            AdaptiveActions {
+                automaticChoice("はい", .yes)
+                automaticChoice("少し", .partly)
+                automaticChoice("いいえ", .no)
             }
-            .frame(minHeight: Space.hit)
-            .accessibilityIdentifier("record.automatic")
             if version.kind == .replace {
                 triState(version.oldBehavior.map { "元の行動（\($0)）" } ?? "元の行動", selection: $oldBehavior)
                     .accessibilityIdentifier("record.oldBehavior")
@@ -138,6 +137,13 @@ private struct RecordForm: View {
             Choice(title: outcome.label, selected: result == outcome) { result = outcome }
                 .accessibilityIdentifier("record.result.\(outcome.rawValue)")
         }
+    }
+
+    private func automaticChoice(_ title: String, _ answer: Automaticity) -> some View {
+        Choice(title: title, selected: automatic == answer) {
+            automatic = automatic == answer ? nil : answer
+        }
+        .accessibilityIdentifier("record.automatic.\(answer.rawValue)")
     }
 
     private func triState(_ title: String, selection: Binding<TriState>) -> some View {

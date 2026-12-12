@@ -9,6 +9,7 @@ final class HookHackUITests: XCTestCase {
     func testSampleScreens() {
         let app = launch(seed: "sample")
         let card = first(app, prefix: "today.detail.")
+        XCTAssertEqual(element("today.date", in: app).label, "12月17日 木曜日")
         attachScreenshot(named: "today")
         tap("dock.toggle", in: app)
         _ = element("dock.record", in: app)
@@ -20,6 +21,7 @@ final class HookHackUITests: XCTestCase {
         tap("dock.toggle", in: app)
         card.tap()
         _ = element("detail.sentence", in: app)
+        waitForLabel("読書、機会3回、始めた3回", on: element("detail.week", in: app))
         attachScreenshot(named: "plan-detail")
         scrollTo("detail.edit", inside: "detail.scroll", in: app).tap()
         _ = element("editor.cue", in: app)
@@ -50,6 +52,11 @@ final class HookHackUITests: XCTestCase {
         let amount = element("record.amount", in: app)
         amount.tap()
         amount.typeText("3")
+        let partly = scrollTo("record.automatic.partly", inside: "record.scroll", in: app)
+        partly.tap()
+        XCTAssertTrue(partly.isSelected)
+        partly.tap()
+        XCTAssertFalse(partly.isSelected)
         scrollTo("record.save", inside: "record.scroll", in: app).tap()
         let changed = element("today.result.\(id)", in: app)
         waitForLabel("3", on: changed)
@@ -79,6 +86,24 @@ final class HookHackUITests: XCTestCase {
     }
 
     @MainActor
+    func testPauseFromPlanCardAndResumeFromDetail() {
+        let app = launch(seed: "sample")
+        tap("tab.plans", in: app)
+        let card = first(app, prefix: "plans.detail.")
+        let id = String(card.identifier.dropFirst("plans.detail.".count))
+        card.press(forDuration: 0.8)
+        tap("plans.status.\(id)", in: app)
+        waitForLabel("休止中", on: card)
+        card.tap()
+        let status = scrollTo("detail.status", inside: "detail.scroll", in: app)
+        XCTAssertEqual(status.label, "再開")
+        status.tap()
+        waitForLabel("休止", on: status)
+        tap("tab.today", in: app)
+        _ = element("today.start.\(id)", in: app)
+    }
+
+    @MainActor
     func testHeldSkeletons() {
         let targets = [
             ("today", "today"), ("today-dock-open", "today"), ("record-sheet", "record-sheet"),
@@ -96,7 +121,7 @@ final class HookHackUITests: XCTestCase {
     @MainActor
     private func launch(seed: String, extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-seed", seed, "-now", "2026-12-14T09:41:00+09:00", "-stillBackdrop"] + extra
+        app.launchArguments = ["-seed", seed, "-now", "2026-12-17T09:41:00+09:00", "-stillBackdrop"] + extra
         app.launch()
         return app
     }

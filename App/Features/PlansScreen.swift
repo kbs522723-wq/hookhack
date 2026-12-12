@@ -47,10 +47,18 @@ struct PlansScreen: View {
                 if !group.isEmpty {
                     Text(kind.label).font(.title3.weight(.semibold)).skeletonInk()
                     ForEach(Array(group.enumerated()), id: \.element.id) { index, plan in
-                        PaperCard {
-                            Button { detail(plan.id) } label: { PlanHeading(plan: plan) }
-                                .buttonStyle(.plain)
-                                .accessibilityIdentifier("plans.detail.\(plan.id)")
+                        VStack(spacing: Space.small) {
+                            Button { detail(plan.id) } label: {
+                                PaperCard { PlanHeading(plan: plan) }
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("plans.detail.\(plan.id)")
+                            .contextMenu {
+                                Button(plan.status == .paused ? "再開" : "休止") { toggle(plan) }
+                                    .accessibilityIdentifier("plans.status.\(plan.id)")
+                            }
+                            .matchedTransitionSource(id: plan.id, in: cards)
                             if ordering {
                                 AdaptiveActions {
                                     Button("上へ") { move(group, index, -1) }.disabled(index == 0)
@@ -59,12 +67,8 @@ struct PlansScreen: View {
                                         .accessibilityIdentifier("plans.down.\(plan.id)")
                                 }
                                 .buttonStyle(HookButton())
-                            } else {
-                                Button(plan.status == .paused ? "再開" : "休止") { toggle(plan) }
-                                    .buttonStyle(HookButton()).accessibilityIdentifier("plans.status.\(plan.id)")
                             }
                         }
-                        .matchedTransitionSource(id: plan.id, in: cards)
                         .enterRow("plans.\(plan.id)", index: plans.firstIndex { $0.id == plan.id } ?? index)
                     }
                 }

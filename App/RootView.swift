@@ -134,7 +134,7 @@ struct ReviewScreen: View {
 
     private var page: some View {
         PageColumn {
-            EmptyMessage(title: "まだ記録がない", symbol: "calendar")
+            EmptyMessage(title: "まだ記録がない")
                 .accessibilityIdentifier("review.empty")
         }
     }

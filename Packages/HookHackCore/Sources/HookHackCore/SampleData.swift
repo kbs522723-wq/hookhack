@@ -9,7 +9,8 @@ public struct SampleData: Equatable, Sendable {
         guard let firstDay = calendar.date(byAdding: .day, value: -20, to: today) else { return nil }
         let reading = Plan(id: "sample-reading", sort: 0, content: PlanContent(
             title: "読書", kind: .build, cue: Cue(kind: .routine, text: "夕食の食器を下げたら"),
-            firstAction: "しおりのページを開く", unit: "ページ"
+            firstAction: "しおりのページを開く", fallbackCue: "帰宅して着替えたあと",
+            environment: ["本を机に置く"], enjoyment: "好きな飲みものを用意する", unit: "ページ"
         ), createdAt: firstDay)
         let video = Plan(id: "sample-video", sort: 1, content: PlanContent(
             title: "動画", kind: .replace, cue: Cue(kind: .urge, text: "ベッドに入ったら"),

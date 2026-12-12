@@ -37,7 +37,11 @@ struct PlanHeading: View {
                 Text(plan.content.title).font(.headline).skeletonInk()
                 Spacer()
                 if plan.status == .paused {
-                    Label("休止中", systemImage: "pause").font(.subheadline).skeletonInk()
+                    Text("休止中").font(.caption.weight(.semibold)).skeletonInk()
+                        .foregroundStyle(Ink.sub(contrast))
+                        .padding(.horizontal, Space.small)
+                        .padding(.vertical, Space.tiny)
+                        .background(Ink.mutedSurface, in: .rect(cornerRadius: Radius.choice))
                 }
                 Image(systemName: "chevron.right").font(.footnote).foregroundStyle(Ink.sub(contrast))
             }

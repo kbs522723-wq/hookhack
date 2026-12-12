@@ -22,7 +22,7 @@ enum Ink {
 }
 
 enum Radius {
-    static let choice: CGFloat = 8, button: CGFloat = 12, card: CGFloat = 16, dock: CGFloat = 20
+    static let choice: CGFloat = 8, button: CGFloat = 12, card: CGFloat = 16, dock: CGFloat = 14
 }
 
 enum Space {
