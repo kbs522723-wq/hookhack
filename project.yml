@@ -19,6 +19,8 @@ settings:
 packages:
   HookHackCore:
     path: Packages/HookHackCore
+  HookHackStore:
+    path: Packages/HookHackStore
 targets:
   HookHack:
     type: application
@@ -48,6 +50,18 @@ targets:
           - UIInterfaceOrientationPortrait
     dependencies:
       - package: HookHackCore
+      - package: HookHackStore
+  HookHackStoreTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Packages/HookHackStore/Tests/HookHackStoreTests]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: "$(HOOKHACK_BUNDLE_ID).storetests"
+        GENERATE_INFOPLIST_FILE: YES
+    dependencies:
+      - package: HookHackStore
+      - package: HookHackCore
   HookHackUITests:
     type: bundle.ui-testing
     platform: iOS
@@ -67,6 +81,7 @@ schemes:
     test:
       config: Debug
       targets:
+        - name: HookHackStoreTests
         - name: HookHackUITests
           parallelizable: false
     run:
