@@ -73,7 +73,9 @@ private func withFile(_ body: (URL) async throws -> Void) async throws {
     let edit = try await store.editPlan(id: plan.id, content: newContent, at: tuesdayMidnight)
     let paused = try await store.setPlanStatus(id: plan.id, status: .paused, at: tuesdayMidnight.addingTimeInterval(86400))
     let resumed = try await store.setPlanStatus(id: plan.id, status: .active, at: tuesdayMidnight.addingTimeInterval(3 * 86400))
-    #expect([plan.revision, edit.revision, paused.revision, resumed.revision] == [1, 2, 3, 4])
+    let revisionNumbers: [Int] = [plan.revision, edit.revision, paused.revision, resumed.revision]
+    let expectedRevisionNumbers: [Int] = [1, 2, 3, 4]
+    #expect(revisionNumbers == expectedRevisionNumbers)
     let versions = try await store.revisionsByDay(planID: plan.id, in: week)
     #expect(versions[week.start]?.version.content.unit == "ページ")
     #expect(versions[week.days[1]]?.version.content.unit == "分")
@@ -172,8 +174,10 @@ func startsRespectScheduleAndReplayTheFirstResult(_ kind: CueKind) async throws 
     let data = try await store.exportJSON()
     let destination = try HookStore(inMemory: utc)
     let counts = try await destination.inspectImport(data)
-    #expect([counts.plans, counts.revisions, counts.bindings, counts.signals, counts.opportunities,
-             counts.runs, counts.reflections, counts.scratchNotes, counts.receipts] == [1, 1, 1, 1, 1, 1, 1, 1, 2])
+    let importCounts: [Int] = [counts.plans, counts.revisions, counts.bindings, counts.signals, counts.opportunities,
+                               counts.runs, counts.reflections, counts.scratchNotes, counts.receipts]
+    let expectedImportCounts: [Int] = [1, 1, 1, 1, 1, 1, 1, 1, 2]
+    #expect(importCounts == expectedImportCounts)
     let restored = try await destination.replaceFromJSON(data)
     #expect(restored == counts)
     let replay = try await destination.startRitual(planID: plan.id, at: monday, operationID: "run")
@@ -195,8 +199,10 @@ func startsRespectScheduleAndReplayTheFirstResult(_ kind: CueKind) async throws 
     try await destination.deletePlan(id: plan.id, at: monday)
     let deleted = try await destination.exportJSON()
     let left = try await destination.inspectImport(deleted)
-    #expect([left.plans, left.revisions, left.bindings, left.signals, left.opportunities, left.runs, left.reflections]
-        == [0, 0, 0, 0, 0, 0, 0])
+    let leftCounts: [Int] = [left.plans, left.revisions, left.bindings, left.signals, left.opportunities,
+                             left.runs, left.reflections]
+    let expectedLeftCounts: [Int] = [0, 0, 0, 0, 0, 0, 0]
+    #expect(leftCounts == expectedLeftCounts)
     let notes = try await destination.scratchNotes()
     #expect(notes.count == 1 && notes.first?.runID == nil)
 }
