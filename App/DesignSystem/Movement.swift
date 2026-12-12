@@ -31,7 +31,8 @@ private struct RowAppearance: ViewModifier {
     }
 }
 
-struct RecordCheck: Shape {
+// Shape の要件は actor に属さない。本体の既定（MainActor）から外す。
+nonisolated struct RecordCheck: Shape {
     func path(in rect: CGRect) -> Path {
         Path { path in
             path.move(to: CGPoint(x: rect.minX + rect.width * 0.15, y: rect.midY))

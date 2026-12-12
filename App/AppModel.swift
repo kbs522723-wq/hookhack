@@ -1,8 +1,6 @@
 import Darwin
-#if canImport(DarwinNotify)
-import DarwinNotify
-#endif
 import Foundation
+import notify
 import Observation
 import HookHackCore
 import HookHackStore
