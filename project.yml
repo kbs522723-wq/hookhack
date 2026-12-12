@@ -33,12 +33,15 @@ targets:
         TARGETED_DEVICE_FAMILY: "1"
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         SUPPORTS_MACCATALYST: NO
+        CODE_SIGN_ENTITLEMENTS: App/HookHack.entitlements
         SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
         SWIFT_APPROACHABLE_CONCURRENCY: YES
     info:
       path: Generated/App-Info.plist
       properties:
         CFBundleDisplayName: フックハック
+        HookHackAppGroup: "$(HOOKHACK_APP_GROUP)"
+        UIUserInterfaceStyle: Light
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         ITSAppUsesNonExemptEncryption: false

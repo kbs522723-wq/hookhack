@@ -1,0 +1,154 @@
+import XCTest
+
+final class HookHackUITests: XCTestCase {
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+    }
+
+    @MainActor
+    func testSampleScreens() {
+        let app = launch(seed: "sample")
+        let card = first(app, prefix: "today.detail.")
+        attachScreenshot(named: "today")
+        tap("dock.toggle", in: app)
+        _ = element("dock.record", in: app)
+        attachScreenshot(named: "today-dock-open")
+        tap("dock.record", in: app)
+        _ = element("record.result.started", in: app)
+        attachScreenshot(named: "record-sheet")
+        tap("record.close", in: app)
+        tap("dock.toggle", in: app)
+        card.tap()
+        _ = element("detail.sentence", in: app)
+        attachScreenshot(named: "plan-detail")
+        scrollTo("detail.edit", inside: "detail.scroll", in: app).tap()
+        _ = element("editor.cue", in: app)
+        attachScreenshot(named: "editor-cue")
+        tap("editor.next", in: app)
+        _ = element("editor.action", in: app)
+        tap("editor.next", in: app)
+        _ = element("editor.summary", in: app)
+        attachScreenshot(named: "editor-summary")
+        tap("editor.close", in: app)
+        tap("tab.plans", in: app)
+        _ = first(app, prefix: "plans.detail.")
+        attachScreenshot(named: "plans")
+        tap("tab.review", in: app)
+        _ = element("review.empty", in: app)
+        attachScreenshot(named: "review-empty")
+    }
+
+    @MainActor
+    func testStartAndEditAmount() {
+        let app = launch(seed: "sample")
+        let start = first(app, prefix: "today.start.")
+        let id = String(start.identifier.dropFirst("today.start.".count))
+        start.tap()
+        let result = element("today.result.\(id)", in: app)
+        waitForLabel("始めた", on: result)
+        tap("today.edit.\(id)", in: app)
+        let amount = element("record.amount", in: app)
+        amount.tap()
+        amount.typeText("3")
+        scrollTo("record.save", inside: "record.scroll", in: app).tap()
+        let changed = element("today.result.\(id)", in: app)
+        waitForLabel("3", on: changed)
+    }
+
+    @MainActor
+    func testCreatePlanFromEmptyToday() {
+        let app = launch(seed: "empty")
+        _ = element("today.create.build", in: app)
+        attachScreenshot(named: "today-empty")
+        tap("today.create.build", in: app)
+        let cue = element("editor.cue", in: app)
+        cue.tap()
+        cue.typeText("After dinner")
+        tap("editor.next", in: app)
+        let action = element("editor.action", in: app)
+        action.tap()
+        action.typeText("Open book")
+        tap("editor.next", in: app)
+        let summary = element("editor.summary", in: app)
+        XCTAssertTrue(summary.label.contains("After dinner"))
+        XCTAssertTrue(summary.label.contains("Open book"))
+        tap("editor.save", in: app)
+        let created = first(app, prefix: "today.detail.")
+        XCTAssertTrue(created.label.contains("Open book"))
+        XCTAssertTrue(created.label.contains("After dinner"))
+    }
+
+    @MainActor
+    func testHeldSkeletons() {
+        let targets = [
+            ("today", "today"), ("today-dock-open", "today"), ("record-sheet", "record-sheet"),
+            ("plans", "plans"), ("editor-cue", "editor-cue"), ("editor-summary", "editor-summary"),
+            ("plan-detail", "plan-detail"), ("review-empty", "review-empty"), ("today-empty", "today")
+        ]
+        for (screen, key) in targets {
+            let app = launch(seed: "sample", extra: ["-skeletonHold", "-skeletonPhase", "0.5", "-captureScreen", screen])
+            _ = element("skeleton.\(key)", in: app)
+            attachScreenshot(named: "skeleton-\(screen)")
+            app.terminate()
+        }
+    }
+
+    @MainActor
+    private func launch(seed: String, extra: [String] = []) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["-seed", seed, "-now", "2026-12-14T09:41:00+09:00"] + extra
+        app.launch()
+        return app
+    }
+
+    @MainActor
+    private func element(_ id: String, in app: XCUIApplication,
+                         file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+        let item = app.descendants(matching: .any).matching(identifier: id).firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 10), id, file: file, line: line)
+        return item
+    }
+
+    @MainActor
+    private func first(_ app: XCUIApplication, prefix: String,
+                       file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+        let query = NSPredicate(format: "identifier BEGINSWITH %@", prefix)
+        let item = app.buttons.matching(query).firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 10), prefix, file: file, line: line)
+        return item
+    }
+
+    @MainActor
+    private func tap(_ id: String, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        element(id, in: app, file: file, line: line).tap()
+    }
+
+    @MainActor
+    private func scrollTo(_ id: String, inside scrollID: String, in app: XCUIApplication) -> XCUIElement {
+        let item = app.descendants(matching: .any).matching(identifier: id).firstMatch
+        let scroll = app.scrollViews[scrollID]
+        XCTAssertTrue(scroll.waitForExistence(timeout: 5))
+        for _ in 0..<6 {
+            if item.waitForExistence(timeout: 0.4), item.isHittable { return item }
+            scroll.swipeUp()
+        }
+        XCTAssertTrue(item.isHittable, id)
+        return item
+    }
+
+    @MainActor
+    private func waitForLabel(_ text: String, on item: XCUIElement) {
+        let changed = expectation(for: NSPredicate(format: "label CONTAINS %@", text), evaluatedWith: item)
+        wait(for: [changed], timeout: 5)
+    }
+
+    @MainActor
+    private func attachScreenshot(named name: String) {
+        // 入場とシートの遷移が落ち着いてから撮る。
+        Thread.sleep(forTimeInterval: 0.6)
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}
