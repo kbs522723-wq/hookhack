@@ -15,6 +15,13 @@ settings:
     # 公開リポジトリには仮の識別子だけを置く。配布用の識別子は、署名するビルドのときに外から渡す。
     HOOKHACK_BUNDLE_ID: com.example.HookHack
     HOOKHACK_APP_GROUP: group.com.example.HookHack
+    # 署名の指定。配布用のビルドのときだけ外から渡す（scripts/release/signed_build.py）。
+    # 既定のままなら Xcode の自動署名になる。
+    HOOKHACK_SIGN_STYLE: Automatic
+    HOOKHACK_TEAM: ""
+    HOOKHACK_SIGN_IDENTITY: Apple Development
+    HOOKHACK_APP_PROFILE: ""
+    HOOKHACK_WIDGETS_PROFILE: ""
     ENABLE_USER_SCRIPT_SANDBOXING: YES
 packages:
   HookHackCore:
@@ -29,6 +36,12 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: "$(HOOKHACK_BUNDLE_ID)"
+        # 署名の指定は、本体と拡張のターゲットにだけ置く。プロジェクトの段に置くと
+        # XcodeGen のターゲット既定値に負け、コマンドラインで渡すと Swift パッケージにも及ぶ。
+        CODE_SIGN_STYLE: "$(HOOKHACK_SIGN_STYLE)"
+        DEVELOPMENT_TEAM: "$(HOOKHACK_TEAM)"
+        CODE_SIGN_IDENTITY: "$(HOOKHACK_SIGN_IDENTITY)"
+        PROVISIONING_PROFILE_SPECIFIER: "$(HOOKHACK_APP_PROFILE)"
         # XcodeGen のターゲット既定値がプロジェクト側の指定より優先されるので、ここにも書く。
         TARGETED_DEVICE_FAMILY: "1"
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
@@ -64,6 +77,10 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: "$(HOOKHACK_BUNDLE_ID).widgets"
+        CODE_SIGN_STYLE: "$(HOOKHACK_SIGN_STYLE)"
+        DEVELOPMENT_TEAM: "$(HOOKHACK_TEAM)"
+        CODE_SIGN_IDENTITY: "$(HOOKHACK_SIGN_IDENTITY)"
+        PROVISIONING_PROFILE_SPECIFIER: "$(HOOKHACK_WIDGETS_PROFILE)"
         APPLICATION_EXTENSION_API_ONLY: YES
         SKIP_INSTALL: YES
         TARGETED_DEVICE_FAMILY: "1"

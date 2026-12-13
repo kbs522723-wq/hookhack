@@ -23,6 +23,7 @@ build/
 .env.*
 
 .DS_Store
+__pycache__/
 
 # md から自動生成される閲覧用 HTML
 *.html

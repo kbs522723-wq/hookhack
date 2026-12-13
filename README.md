@@ -51,15 +51,15 @@ xcodegen generate
 open HookHack.xcodeproj
 ```
 
-識別子は仮の `com.example.HookHack` と `group.com.example.HookHack` を入れてある。実機へ入れるときは `project.yml` の `HOOKHACK_BUNDLE_ID` と `HOOKHACK_APP_GROUP` を自分のものに差し替える。
+識別子は仮の `com.example.HookHack` と `group.com.example.HookHack` を入れてある。配布用のビルドでは、署名に使うプロビジョニングプロファイルから識別子を読み取り、ビルドのときにだけ渡す（[docs/testflight.md](docs/testflight.md)）。手元の Mac から実機へ入れるなら、`project.yml` の `HOOKHACK_BUNDLE_ID` と `HOOKHACK_APP_GROUP` を自分のものに差し替える。
 
 ## 確かめ方
 
 `main` へ push すると GitHub Actions が動く。
 
-- `Core (Linux)`: `swift test --package-path Packages/HookHackCore`
+- `Core (Linux)`: `swift test --package-path Packages/HookHackCore` と、配布用のスクリプトの単体テスト
 - `iOS (Simulator)`: シミュレータ向けにビルドし、保存層のテストと画面のテストを実行する。スクリーンショットと録画は成果物 `ios-artifacts` に入る。落ちたテストは1回だけやり直し、失敗した試行は `failed-attempts.txt` に残す
-- `iOS (実機向け Release)`: 署名なしで実機向けにアーカイブし、配布物の中身を確かめる
+- `iOS (実機向け Release)`: 配布用のビルドと同じスクリプト（`scripts/release/signed_build.py rehearsal`）で、署名なしで実機向けにアーカイブし、配布物の中身を確かめる
 
 文書と、手動でだけ動かすワークフローの変更では CI は動かない。
 

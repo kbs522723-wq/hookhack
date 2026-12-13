@@ -1,0 +1,111 @@
+# 署名したビルドを作り、TestFlight へ送る。どちらのワークフローも手動でだけ始める。
+# 手順と、Apple と Codemagic の側で用意するものは docs/testflight.md。
+#
+# 識別子はここに書かない。チーム、バンドル ID、App Group は、登録したプロビジョニング
+# プロファイルから scripts/release/signed_build.py が読み取る。プロファイルの取り違えを
+# 防ぐため、始めるときに本体のバンドル ID を入力し、読み取った ID と突き合わせる。
+# 証明書と API の鍵の参照名は登録した人ごとに違うので、始めるときに入力する。
+# 入力は環境変数として渡し、シェルの文には埋め込まない。
+
+workflows:
+  signed-archive:
+    name: 署名つきアーカイブ（送信しない）
+    instance_type: mac_mini_m2
+    max_build_duration: 120
+    inputs:
+      approval:
+        description: この1回の実行への承認。アーカイブと検査までで、送信はしない
+        type: choice
+        options: [not-approved, archive-only]
+        default: not-approved
+      approved_commit:
+        description: 中身を確かめたコミットの SHA（40 桁）
+        type: string
+      build_number:
+        description: ビルド番号（1 以上の整数）
+        type: string
+        default: "1"
+      certificate:
+        description: Codemagic に登録した配布用証明書の参照名
+        type: string
+      bundle_id:
+        description: 本体のバンドル ID。プロファイルから読み取った ID と違えば止まる
+        type: string
+    environment:
+      xcode: "27.2"
+      vars:
+        HOOKHACK_APPROVAL: "${{ inputs.approval }}"
+        HOOKHACK_APPROVED_COMMIT: "${{ inputs.approved_commit }}"
+        HOOKHACK_BUILD_NUMBER: "${{ inputs.build_number }}"
+        HOOKHACK_EXPECTED_BUNDLE_ID: "${{ inputs.bundle_id }}"
+      ios_signing:
+        provisioning_profiles:
+          - profile: hookhack_app_store_app
+            environment_variable: HOOKHACK_APP_PROFILE_PATH
+          - profile: hookhack_app_store_widgets
+            environment_variable: HOOKHACK_WIDGETS_PROFILE_PATH
+        certificates:
+          - "${{ inputs.certificate }}"
+    scripts:
+      - name: 承認、コミット、署名の材料を確かめる
+        script: python3 scripts/release/signed_build.py preflight --purpose archive
+      - name: アーカイブして書き出し、IPA を検査する
+        script: python3 scripts/release/signed_build.py archive --purpose archive
+    artifacts:
+      - build/release/out/*.ipa
+      - build/release/out/*.json
+      - build/release/out/logs/*.log
+
+  testflight:
+    name: TestFlight へ送る（社内テスト専用）
+    instance_type: mac_mini_m2
+    max_build_duration: 120
+    integrations:
+      app_store_connect: "${{ inputs.api_key_name }}"
+    inputs:
+      approval:
+        description: この1回の実行への承認。アーカイブ、検査、送信を1回ずつ行う
+        type: choice
+        options: [not-approved, archive-and-upload]
+        default: not-approved
+      approved_commit:
+        description: 中身を確かめたコミットの SHA（40 桁）
+        type: string
+      build_number:
+        description: ビルド番号（1 以上の整数。この版でまだ送っていない番号）
+        type: string
+      certificate:
+        description: Codemagic に登録した配布用証明書の参照名
+        type: string
+      api_key_name:
+        description: Codemagic に登録した App Store Connect API の鍵の名前
+        type: string
+      bundle_id:
+        description: 送る先のアプリのバンドル ID。プロファイルから読み取った ID と違えば止まる
+        type: string
+    environment:
+      xcode: "27.2"
+      vars:
+        HOOKHACK_APPROVAL: "${{ inputs.approval }}"
+        HOOKHACK_APPROVED_COMMIT: "${{ inputs.approved_commit }}"
+        HOOKHACK_BUILD_NUMBER: "${{ inputs.build_number }}"
+        HOOKHACK_EXPECTED_BUNDLE_ID: "${{ inputs.bundle_id }}"
+      ios_signing:
+        provisioning_profiles:
+          - profile: hookhack_app_store_app
+            environment_variable: HOOKHACK_APP_PROFILE_PATH
+          - profile: hookhack_app_store_widgets
+            environment_variable: HOOKHACK_WIDGETS_PROFILE_PATH
+        certificates:
+          - "${{ inputs.certificate }}"
+    scripts:
+      - name: 承認、コミット、署名の材料を確かめる
+        script: python3 scripts/release/signed_build.py preflight --purpose upload
+      - name: アーカイブして書き出し、IPA を検査する
+        script: python3 scripts/release/signed_build.py archive --purpose upload
+      - name: 検査した IPA を1回だけ送る
+        script: python3 scripts/release/signed_build.py upload
+    artifacts:
+      - build/release/out/*.ipa
+      - build/release/out/*.json
+      - build/release/out/logs/*.log
