@@ -148,9 +148,9 @@ private struct RecordForm: View {
                 automaticChoice("いいえ", .no)
             }
             if version.kind == .replace {
-                triState(version.oldBehavior.map { "元の行動（\($0)）" } ?? "元の行動", selection: $oldBehavior)
-                    .accessibilityIdentifier("record.oldBehavior")
-                triState("代わりの行動", selection: $substitute).accessibilityIdentifier("record.substitute")
+                triState(version.oldBehavior.map { "元の行動（\($0)）" } ?? "元の行動", selection: $oldBehavior,
+                         id: "record.oldBehavior")
+                triState("代わりの行動", selection: $substitute, id: "record.substitute")
             }
             HookField(title: "メモ", text: $note, id: "record.note")
         }
@@ -174,13 +174,25 @@ private struct RecordForm: View {
         .accessibilityIdentifier("record.automatic.\(answer.rawValue)")
     }
 
-    private func triState(_ title: String, selection: Binding<TriState>) -> some View {
-        Picker(title, selection: selection) {
-            Text("未回答").tag(TriState.unknown)
-            Text("した").tag(TriState.yes)
-            Text("しなかった").tag(TriState.no)
+    // 見出しと2つの選択肢で見せる。選び直すと未回答へ戻る。読み上げには今の答えを値として渡す。
+    private func triState(_ title: String, selection: Binding<TriState>, id: String) -> some View {
+        let answer = selection.wrappedValue
+        return VStack(alignment: .leading, spacing: Space.small) {
+            Text(title).font(.headline).skeletonInk()
+            AdaptiveActions {
+                Choice(title: "した", selected: answer == .yes) {
+                    selection.wrappedValue = answer == .yes ? .unknown : .yes
+                }
+                .accessibilityIdentifier("\(id).yes")
+                Choice(title: "しなかった", selected: answer == .no) {
+                    selection.wrappedValue = answer == .no ? .unknown : .no
+                }
+                .accessibilityIdentifier("\(id).no")
+            }
         }
-        .frame(minHeight: Space.hit)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(id)
+        .accessibilityValue(answer == .yes ? "した" : answer == .no ? "しなかった" : "未回答")
     }
 
     private func save() {

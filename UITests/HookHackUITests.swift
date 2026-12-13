@@ -271,11 +271,12 @@ class HookHackUITestCase: XCTestCase {
         let scroll = app.scrollViews[scrollID]
         XCTAssertTrue(scroll.waitForExistence(timeout: 5))
         // 大きく弾くと目的の要素を通り過ぎる。画面の4分の1ずつ、要素のある向きへ送る。
-        for _ in 0..<16 {
+        // キーボードが下半分を覆うことがあるので、上半分の中でつかんで動かす。
+        for _ in 0..<20 {
             if item.waitForExistence(timeout: 0.4), item.isHittable { return item }
-            let above = item.exists && item.frame.midY < scroll.frame.midY
-            let from = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: above ? 0.4 : 0.65))
-            let to = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: above ? 0.65 : 0.4))
+            let above = item.exists && item.frame.midY < scroll.frame.minY + scroll.frame.height * 0.25
+            let from = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: above ? 0.15 : 0.4))
+            let to = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: above ? 0.4 : 0.15))
             from.press(forDuration: 0.05, thenDragTo: to)
         }
         XCTAssertTrue(item.isHittable, id)
