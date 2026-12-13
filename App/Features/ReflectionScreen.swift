@@ -47,6 +47,16 @@ private struct ReflectionForm: View {
         _note = State(initialValue: saved?.changeNote ?? "")
     }
 
+    private func scorePicker(_ index: Int) -> some View {
+        Picker(questions[index], selection: $scores[index]) {
+            Text("未回答").tag(nil as Int?)
+            ForEach(1...7, id: \.self) { score in Text("\(score)").tag(Optional(score)) }
+        }
+        .labelsHidden()
+        .skeletonInk()
+        .accessibilityIdentifier("reflection.question.\(index + 1)")
+    }
+
     var body: some View {
         let answers = scores.compactMap { $0 }
         let partial = !answers.isEmpty && answers.count != questions.count
@@ -57,12 +67,19 @@ private struct ReflectionForm: View {
                 Text("4問の回答（任意）").font(.headline).skeletonInk()
                 Text("1は「当てはまらない」、7は「当てはまる」").font(.footnote).skeletonInk()
                 ForEach(questions.indices, id: \.self) { index in
-                    Picker(questions[index], selection: $scores[index]) {
-                        Text("未回答").tag(nil as Int?)
-                        ForEach(1...7, id: \.self) { score in Text("\(score)").tag(Optional(score)) }
+                    // メニューの題は画面に出ないので、質問文を横に置く。
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: Space.small) {
+                            Text(questions[index]).skeletonInk()
+                            Spacer(minLength: Space.small)
+                            scorePicker(index)
+                        }
+                        VStack(alignment: .leading, spacing: Space.tiny) {
+                            Text(questions[index]).skeletonInk()
+                            scorePicker(index)
+                        }
                     }
-                    .frame(minHeight: Space.hit).skeletonInk()
-                    .accessibilityIdentifier("reflection.question.\(index + 1)")
+                    .frame(minHeight: Space.hit)
                 }
                 if !answers.isEmpty {
                     Button("4問を未回答に戻す") { scores = Array(repeating: nil, count: 4) }
