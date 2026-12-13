@@ -5,6 +5,7 @@
 望みの機種が無ければ、同じランタイムで iPhone 17 Pro を作る。
 """
 import json
+import os
 import re
 import subprocess
 import sys
@@ -27,10 +28,14 @@ def main():
     raw = subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"])
     devices_by_runtime = json.loads(raw).get("devices", {})
 
+    # PICK_IOS_MAJOR=26 のように渡すと、その系列のランタイムだけから選ぶ
+    wanted_major = os.environ.get("PICK_IOS_MAJOR")
     runtimes = []
     for key, devices in devices_by_runtime.items():
         version = runtime_version(key)
         if version is None:
+            continue
+        if wanted_major and str(version[0]) != wanted_major:
             continue
         iphones = [d for d in devices if d.get("name", "").startswith("iPhone")]
         runtimes.append((version, key, iphones))

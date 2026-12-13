@@ -1,0 +1,107 @@
+name: iOS 26
+
+# 最低対応の iOS 26 で動くかを、手動で確かめる。
+# iOS 26 のシミュレータを取り込むので時間がかかる。push のたびには回さない。
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  XCODEGEN_VERSION: "2.49.1"
+  XCODEGEN_SHA256: 85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b
+
+jobs:
+  ios26:
+    name: iOS 26 (Simulator)
+    runs-on: xcode-27
+    timeout-minutes: 120
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      PICK_IOS_MAJOR: "26"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: iOS 26 のシミュレータを入れる
+        run: |
+          mkdir -p build/artifacts build/logs
+          VERSION="$(xcodes runtimes 2>/dev/null | grep -E '^iOS 26\.[0-9.]+' | grep -vi beta | awk '{print $2}' | sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1 || true)"
+          if [ -z "$VERSION" ]; then VERSION="26.2"; fi
+          echo "取り込む版: iOS $VERSION"
+          xcodebuild -downloadPlatform iOS -buildVersion "$VERSION"
+          {
+            xcodebuild -version
+            xcrun simctl list runtimes
+          } 2>&1 | tee build/artifacts/environment.txt
+
+      - name: XcodeGen を入れる
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" \
+            "https://github.com/yonaskolb/XcodeGen/releases/download/${XCODEGEN_VERSION}/xcodegen.zip"
+          echo "${XCODEGEN_SHA256}  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+
+      - name: プロジェクトを生成する
+        run: xcodegen generate
+
+      - name: シミュレータを用意する
+        run: |
+          UDID="$(python3 scripts/ci/pick_simulator.py)"
+          echo "SIM_UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl ui "$UDID" appearance light
+          xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4 || true
+
+      - name: ビルドする
+        run: |
+          xcodebuild build-for-testing \
+            -project HookHack.xcodeproj \
+            -scheme HookHack \
+            -destination "platform=iOS Simulator,id=${SIM_UDID}" \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= \
+            2>&1 | tee build/logs/build.log | xcbeautify --renderer github-actions
+
+      # 保存層のテストと、主な画面を撮るテスト、記録と儀式の流れだけを通す。
+      - name: テストを実行する
+        run: |
+          xcodebuild test-without-building \
+            -project HookHack.xcodeproj \
+            -scheme HookHack \
+            -destination "platform=iOS Simulator,id=${SIM_UDID}" \
+            -derivedDataPath build/DerivedData \
+            -resultBundlePath build/UITests.xcresult \
+            -parallel-testing-enabled NO \
+            -only-testing:HookHackStoreTests \
+            -only-testing:HookHackUITests/HookHackUITests/testSampleScreens \
+            -only-testing:HookHackUITests/HookHackUITests/testStartAndEditAmount \
+            -only-testing:HookHackUITests/RitualPauseUITests/testPauseRecordsSubstituteOnToday \
+            -only-testing:HookHackUITests/RitualPauseUITests/testRitualRestoresStepAndHandsOffToNextRun \
+            2>&1 | tee build/logs/test.log | xcbeautify --renderer github-actions
+
+      - name: スクリーンショットを取り出す
+        if: always()
+        run: |
+          if [ -d build/UITests.xcresult ]; then
+            xcrun xcresulttool export attachments --path build/UITests.xcresult --output-path build/attachments-raw
+            python3 scripts/ci/collect_attachments.py build/attachments-raw build/artifacts/screenshots
+            xcrun xcresulttool get test-results summary --path build/UITests.xcresult > build/artifacts/test-summary.json || true
+          fi
+
+      - name: 成果物を残す
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios26-artifacts
+          path: |
+            build/artifacts
+            build/logs
+          retention-days: 14
+          if-no-files-found: warn
