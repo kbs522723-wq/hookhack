@@ -94,7 +94,12 @@ struct ScreenState<Content: View, Placeholder: View, Empty: View>: View {
                         UIAccessibility.post(notification: .announcement, argument: "読み込み中")
                     }
                 }
-                .transition(.opacity)
+                // 骨格は中身の下に残し、中身の行が出そろってから薄れる。先に消すと一瞬の空白ができる。
+                .zIndex(0)
+                .transition(.asymmetric(
+                    insertion: .identity,
+                    removal: .opacity.animation((reduced ? Motion.shortReveal : Motion.reveal).delay(reduced ? 0 : 0.3))
+                ))
             } else if let problem {
                 PageColumn {
                     EmptyMessage(title: "読み込めませんでした", symbol: "exclamationmark.triangle")
@@ -105,9 +110,9 @@ struct ScreenState<Content: View, Placeholder: View, Empty: View>: View {
                     .buttonStyle(HookButton()).accessibilityIdentifier("error.retry")
                 }
             } else if empty {
-                emptyView().transition(.opacity)
+                emptyView().zIndex(1).transition(.opacity)
             } else {
-                content().transition(.opacity)
+                content().zIndex(1).transition(.opacity)
             }
         }
         .task(id: loaded) {

@@ -38,7 +38,8 @@ jobs:
   ios:
     name: iOS (Simulator)
     runs-on: xcode-27
-    timeout-minutes: 45
+    # ビルド約13分、テスト約26分、動きの録画約3分。遅い回でも収まる長さにする。
+    timeout-minutes: 75
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     steps:
