@@ -53,7 +53,8 @@ struct ReviewCard: View {
                     sheet(.edit(plan, finding.field))
                 } label: {
                     HStack {
-                        Text(finding.text).fixedSize(horizontal: false, vertical: true)
+                        Text(finding.text).multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
                         Spacer()
                         Image(systemName: "pencil")
                     }

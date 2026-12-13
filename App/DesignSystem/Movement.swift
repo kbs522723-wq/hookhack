@@ -54,6 +54,8 @@ nonisolated struct RecordCheck: Shape {
 
 struct StartMark: View {
     @Environment(\.hookReduceMotion) private var reduced
+    // 文字を大きくする設定では記号も大きくなる。枠も合わせて広げ、隣の文字に重ならないようにする。
+    @ScaledMetric(relativeTo: .headline) private var side: CGFloat = Space.pad
     var started: Bool
     var body: some View {
         ZStack {
@@ -62,7 +64,7 @@ struct StartMark: View {
                 .stroke(style: StrokeStyle(lineWidth: 2.4, lineCap: .round, lineJoin: .round))
                 .animation(reduced ? nil : Motion.check, value: started)
         }
-        .frame(width: Space.pad, height: Space.pad)
+        .frame(width: side, height: side)
         .accessibilityHidden(true)
     }
 }

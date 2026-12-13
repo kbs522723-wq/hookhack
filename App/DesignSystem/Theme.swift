@@ -56,7 +56,10 @@ private struct HookGlass: ViewModifier {
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius)
         if solid || model.settings.reduceTransparency {
-            content.background(Ink.paper, in: shape).overlay { shape.strokeBorder(Ink.line(contrast)) }
+            // ガラスを使わない表示でも、主となる操作の色味を残す。
+            content
+                .background { shape.fill(Ink.paper).overlay { if let tint { shape.fill(tint) } } }
+                .overlay { shape.strokeBorder(Ink.line(contrast)) }
         } else {
             content.glassEffect(.regular.tint(tint).interactive(interactive), in: shape)
         }
