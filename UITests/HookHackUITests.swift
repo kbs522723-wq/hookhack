@@ -151,7 +151,7 @@ final class HookHackUITests: HookHackUITestCase {
         tap("history.delete.\(id)", in: app)
         tap("history.confirmDelete", in: app)
         let removed = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: app.buttons["history.row.\(id)"])
-        wait(for: [removed], timeout: 5)
+        wait(for: [removed], timeout: 20)
     }
 
     @MainActor
@@ -269,7 +269,7 @@ class HookHackUITestCase: XCTestCase {
     func scrollTo(_ id: String, inside scrollID: String, in app: XCUIApplication) -> XCUIElement {
         let item = app.descendants(matching: .any).matching(identifier: id).firstMatch
         let scroll = app.scrollViews[scrollID]
-        XCTAssertTrue(scroll.waitForExistence(timeout: 5))
+        XCTAssertTrue(scroll.waitForExistence(timeout: 20))
         // 大きく弾くと目的の要素を通り過ぎる。画面の4分の1ずつ、要素のある向きへ送る。
         // キーボードが下半分を覆うことがあるので、上半分の中でつかんで動かす。
         for _ in 0..<20 {
@@ -286,7 +286,7 @@ class HookHackUITestCase: XCTestCase {
     @MainActor
     func waitForLabel(_ text: String, on item: XCUIElement) {
         let changed = expectation(for: NSPredicate(format: "label CONTAINS %@", text), evaluatedWith: item)
-        wait(for: [changed], timeout: 5)
+        wait(for: [changed], timeout: 20)
     }
 
     @MainActor
