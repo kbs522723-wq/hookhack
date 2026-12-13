@@ -12,6 +12,7 @@ struct PauseScreen: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.hookReduceMotion) private var reduced
+    @Environment(\.dynamicTypeSize) private var textSize
     let planID: String
     @State private var relief: String?
     @State private var saving = false
@@ -47,26 +48,7 @@ struct PauseScreen: View {
                                 .font(.subheadline).skeletonInk().accessibilityIdentifier("pause.enjoyment")
                         }
                     }
-                    Menu {
-                        ForEach(["退屈", "不安", "行き詰まり", "疲れ", "なんとなく"], id: \.self) { tag in
-                            Button { relief = relief == tag ? nil : tag } label: {
-                                if relief == tag { Label(tag, systemImage: "checkmark") } else { Text(tag) }
-                            }
-                            .accessibilityIdentifier("pause.relief.\(tag)")
-                        }
-                        if relief != nil { Button("選択を外す") { relief = nil } }
-                    } label: {
-                        HStack {
-                            Text("いま和らげたいもの")
-                            Spacer()
-                            Text(relief ?? "任意")
-                            Image(systemName: "chevron.up.chevron.down")
-                        }
-                        .font(.subheadline).skeletonInk()
-                        .frame(minHeight: Space.hit).contentShape(Rectangle())
-                    }
-                    .foregroundStyle(Ink.ink).accessibilityIdentifier("pause.relief")
-                    .accessibilityValue(relief ?? "未選択")
+                    reliefOptions
                     Spacer(minLength: 0)
                     VStack(spacing: Space.small) {
                         Button { save(.substitute, plan: plan) } label: {
@@ -86,6 +68,21 @@ struct PauseScreen: View {
                 }
                 .frame(minHeight: max(0, area.size.height - 2 * Space.page))
                 .padding(Space.page)
+            }
+            .accessibilityIdentifier("pause.scroll")
+        }
+    }
+
+    private var reliefOptions: some View {
+        let column = GridItem(textSize.isAccessibilitySize ? .flexible() : .adaptive(minimum: 112),
+                              spacing: Space.small, alignment: .leading)
+        return VStack(alignment: .leading, spacing: Space.small) {
+            Text("いま和らげたいもの（任意）").font(.headline).skeletonInk()
+            LazyVGrid(columns: [column], alignment: .leading, spacing: Space.small) {
+                ForEach(["退屈", "不安", "行き詰まり", "疲れ", "なんとなく"], id: \.self) { tag in
+                    Choice(title: tag, selected: relief == tag) { relief = relief == tag ? nil : tag }
+                        .accessibilityIdentifier("pause.relief.\(tag)")
+                }
             }
         }
     }

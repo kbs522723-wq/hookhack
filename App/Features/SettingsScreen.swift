@@ -61,11 +61,14 @@ struct SettingsScreen: View {
                     }
                     .buttonStyle(HookButton())
                 }
+                Text("新しい計画の通知").font(.headline).skeletonInk()
+                    .accessibilityAddTraits(.isHeader)
                 Picker("新しい計画の通知", selection: Binding(get: { reminder }, set: choose)) {
                     Text("オフ").tag(ReminderMode.off.rawValue)
                     Text("毎回").tag(ReminderMode.every.rawValue)
                     Text("間引く").tag(ReminderMode.thinned.rawValue)
                 }
+                .pickerStyle(.menu).labelsHidden()
                 .frame(minHeight: Space.hit).disabled(requesting).skeletonInk()
                 .accessibilityIdentifier("settings.reminder")
                 Toggle("ロック画面に計画の名前を出す", isOn: $showTitle)

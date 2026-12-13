@@ -45,10 +45,12 @@ struct RootView: View {
     var body: some View {
         TabView(selection: $tab) {
             Tab("今日", systemImage: "sun.max", value: HomeTab.today) {
-                PlanStack(tab: .today, focusedPlanID: todayPlanID) { action = $0 }
+                PlanStack(tab: .today, selection: $tab, focusedPlanID: todayPlanID) { action = $0 }
             }
                 .accessibilityIdentifier("tab.today")
-            Tab("計画", systemImage: "list.bullet.rectangle", value: HomeTab.plans) { PlanStack(tab: .plans) { action = $0 } }
+            Tab("計画", systemImage: "list.bullet.rectangle", value: HomeTab.plans) {
+                PlanStack(tab: .plans, selection: $tab) { action = $0 }
+            }
                 .accessibilityIdentifier("tab.plans")
             Tab("ふりかえり", systemImage: "calendar", value: HomeTab.review) {
                 NavigationStack { ReviewScreen() }
@@ -127,6 +129,7 @@ private struct PlanStack: View {
     @State private var sheet: AppSheet?
     @State private var didRoute = false
     let tab: HomeTab
+    @Binding var selection: HomeTab
     var focusedPlanID: String? = nil
     let perform: (ActionDestination) -> Void
 
@@ -134,7 +137,7 @@ private struct PlanStack: View {
         NavigationStack(path: $path) {
             Group {
                 if tab == .today {
-                    TodayScreen(cards: cards, focusedPlanID: focusedPlanID, detail: open,
+                    TodayScreen(cards: cards, focusedPlanID: focusedPlanID, showPlans: { selection = .plans }, detail: open,
                                 sheet: { sheet = $0 }, perform: perform)
                 } else {
                     PlansScreen(cards: cards, detail: open, sheet: { sheet = $0 })

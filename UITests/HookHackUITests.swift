@@ -80,6 +80,15 @@ final class HookHackUITests: HookHackUITestCase {
         let created = first(app, prefix: "today.detail.")
         XCTAssertTrue(created.label.contains("Open book"))
         XCTAssertTrue(created.label.contains("After dinner"))
+        let planID = String(created.identifier.dropFirst("today.detail.".count))
+        created.tap()
+        let status = scrollTo("detail.status", inside: "detail.scroll", in: app)
+        status.tap()
+        waitForLabel("再開", on: status)
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        waitForLabel("今日の予定はない", on: element("today.empty", in: app))
+        tap("today.showPlans", in: app)
+        _ = element("plans.detail.\(planID)", in: app)
     }
 
     @MainActor
@@ -142,7 +151,7 @@ final class HookHackUITests: HookHackUITestCase {
         scrollTo("detail.history", inside: "detail.scroll", in: app).tap()
         let entry = first(app, prefix: "history.row.")
         let id = String(entry.identifier.dropFirst("history.row.".count))
-        XCTAssertTrue(entry.label.contains("2026-12-16"))
+        XCTAssertTrue(entry.label.contains("12月16日 水曜日"))
         attachScreenshot(named: "history")
         entry.tap()
         tap("record.result.skipped", in: app)
@@ -183,6 +192,7 @@ final class HookHackUITests: HookHackUITestCase {
         let app = launch(seed: "sample")
         tap("today.settings", in: app)
         _ = element("settings.authorization", in: app)
+        XCTAssertTrue(app.staticTexts["新しい計画の通知"].firstMatch.isHittable)
         attachScreenshot(named: "settings")
         tap("settings.close", in: app)
         tap("today.scratch", in: app)

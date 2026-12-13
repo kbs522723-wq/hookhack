@@ -60,7 +60,7 @@ nonisolated enum HookRecipe: String, CaseIterable, Hashable {
         case .screenTime: return "次の版で対応予定。Screen Timeの許可が必要です。"
         case .nativeSensors: return "次の版で対応予定。場所やタグはShortcutsの出来事でもつなげられます。"
         case .live where plan.kind != .ritual: return "儀式の計画で使えます。"
-        case .time where !plan.content.cue.kind.hasSchedule: return "時刻または日課をきっかけにした計画で使えます。"
+        case .time where plan.content.cue.kind != .time: return "きっかけが「時刻」の計画で使えます。"
         case .incoming:
             if #available(iOS 27.0, *) { return nil }
             return "通知を条件にするにはiOS 27以降が必要です。"
@@ -82,12 +82,13 @@ nonisolated enum HookRecipe: String, CaseIterable, Hashable {
         switch self {
         case .manual: return ["フックハックの「今日」を開く", "「\(plan.content.title)」から記録する"]
         case .widget: return ["ホーム画面またはロック画面の編集を開く", "フックハックのウィジェットを追加する",
-                              "ウィジェットの計画を選ぶ"]
+                              "ホーム画面には、今日まだ始めていない計画が自動で表示される"]
         case .control: return ["コントロールセンターの編集、または設定の「アクションボタン」を開く",
                                "フックハックの「\(plan.kind == .replace ? "1拍おく" : "機会を記録")」と計画を選ぶ"]
         case .siri: return ["Shortcutsでフックハックの操作を探す", "「\(action)」の計画を選んで保存する",
                             "Siriに名前を伝えるか、Spotlightで探す"]
-        case .time: return ["計画の編集で時刻または日課を選ぶ", "通知を「毎回」または「間引く」にして、通知を許可する"]
+        case .time: return ["計画の編集で、きっかけの種類を「時刻」にして時刻を入力する",
+                            "通知を「毎回」または「間引く」にして、通知を許可する"]
         case .live: return ["儀式を始める", "ロック画面で今の手順と残り時間を見る"]
         default: return []
         }

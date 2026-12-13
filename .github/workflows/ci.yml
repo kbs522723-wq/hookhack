@@ -93,9 +93,24 @@ jobs:
             echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
-      - name: 画面のテストを実行して録画する
+      # 失敗したテストの録画は、XCUITest が結果に添付する。全体の録画は持たない。
+      - name: テストを実行する
         run: |
-          xcrun simctl io "$SIM_UDID" recordVideo --codec h264 --force build/artifacts/ui-tests.mov &
+          xcodebuild test-without-building \
+            -project HookHack.xcodeproj \
+            -scheme HookHack \
+            -destination "platform=iOS Simulator,id=${SIM_UDID}" \
+            -derivedDataPath build/DerivedData \
+            -resultBundlePath build/UITests.xcresult \
+            -parallel-testing-enabled NO \
+            -skip-testing:HookHackUITests/MotionTourUITests \
+            2>&1 | tee build/logs/test.log | xcbeautify --renderer github-actions
+
+      # 動きを目で確かめるための短い通し操作だけを、別に録画する。
+      - name: 動きの通し操作を録画する
+        if: always()
+        run: |
+          xcrun simctl io "$SIM_UDID" recordVideo --codec h264 --force build/artifacts/motion-tour.mov &
           REC_PID=$!
           sleep 3
           set +e
@@ -104,9 +119,10 @@ jobs:
             -scheme HookHack \
             -destination "platform=iOS Simulator,id=${SIM_UDID}" \
             -derivedDataPath build/DerivedData \
-            -resultBundlePath build/UITests.xcresult \
+            -resultBundlePath build/MotionTour.xcresult \
             -parallel-testing-enabled NO \
-            2>&1 | tee build/logs/test.log | xcbeautify --renderer github-actions
+            -only-testing:HookHackUITests/MotionTourUITests \
+            2>&1 | tee build/logs/motion-tour.log | xcbeautify --renderer github-actions
           STATUS=${PIPESTATUS[0]}
           set -e
           kill -INT "$REC_PID" 2>/dev/null || true

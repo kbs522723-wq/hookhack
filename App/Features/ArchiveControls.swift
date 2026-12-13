@@ -54,8 +54,10 @@ struct ArchiveControls: View {
                 .buttonStyle(HookButton()).accessibilityIdentifier("settings.export")
             Button("JSONを読み込む") { picking = true }
                 .buttonStyle(HookButton()).accessibilityIdentifier("settings.import")
-            Button("すべて削除") { deleting = true }
-                .buttonStyle(HookButton()).accessibilityIdentifier("settings.delete")
+            Button { deleting = true } label: {
+                Text("すべて削除").foregroundStyle(Ink.caution)
+            }
+            .buttonStyle(HookButton()).accessibilityIdentifier("settings.delete")
         }
         .disabled(busy)
         .interactiveDismissDisabled(busy)

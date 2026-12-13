@@ -29,7 +29,7 @@ struct Backdrop: View {
     var body: some View {
         ZStack {
             Ink.canvas
-            if !solid {
+            if !solid && !model.settings.reduceTransparency {
                 let frozen = reduced || model.settings.stillBackdrop
                     || (model.settings.hold && model.settings.phase != nil)
                 TimelineView(.animation(minimumInterval: 1 / 12, paused: frozen)) { context in
@@ -46,6 +46,7 @@ struct Backdrop: View {
 }
 
 private struct HookGlass: ViewModifier {
+    @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceTransparency) private var solid
     @Environment(\.colorSchemeContrast) private var contrast
     let radius: CGFloat
@@ -54,7 +55,7 @@ private struct HookGlass: ViewModifier {
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius)
-        if solid {
+        if solid || model.settings.reduceTransparency {
             content.background(Ink.paper, in: shape).overlay { shape.strokeBorder(Ink.line(contrast)) }
         } else {
             content.glassEffect(.regular.tint(tint).interactive(interactive), in: shape)

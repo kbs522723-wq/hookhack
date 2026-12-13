@@ -1,6 +1,26 @@
 import SwiftUI
 import HookHackCore
 
+enum DayLabel {
+    static func string(for date: Date, calendar: Calendar) -> String {
+        date.formatted(Date.VerbatimFormatStyle(
+            format: "\(month: .defaultDigits)月\(day: .defaultDigits)日 \(weekday: .wide)",
+            locale: Locale(identifier: "ja_JP"), timeZone: calendar.timeZone, calendar: calendar
+        ))
+    }
+
+    static func string(for day: LocalDay, calendar: Calendar) -> String {
+        // 保存した暦日は、表示端末の時差で前後しないように復元する。
+        var iso = Calendar(identifier: .iso8601)
+        iso.timeZone = .gmt
+        let parts = DateComponents(year: day.year, month: day.month, day: day.day)
+        guard let date = iso.date(from: parts) else { return "\(day.month)月\(day.day)日" }
+        var display = calendar
+        display.timeZone = .gmt
+        return string(for: date, calendar: display)
+    }
+}
+
 extension PlanKind {
     static var ordered: [PlanKind] { [.build, .replace, .ritual] }
     var label: String {

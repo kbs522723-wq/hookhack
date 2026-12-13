@@ -61,7 +61,8 @@ struct HistoryScreen: View {
                                 edit(row)
                             } label: {
                                 VStack(alignment: .leading, spacing: Space.small) {
-                                    Text(verbatim: row.localDay.description).font(.subheadline)
+                                    Text(verbatim: DayLabel.string(for: row.localDay, calendar: model.settings.calendar))
+                                        .font(.subheadline)
                                     Label(row.outcome == .unknown ? "候補・結果不明" : "確定・\(row.outcome.label)",
                                           systemImage: row.outcome == .unknown ? "questionmark.circle" : "checkmark.circle")
                                         .font(.headline)

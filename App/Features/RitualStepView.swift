@@ -67,10 +67,16 @@ struct RitualStepView: View {
         let total = run.results.count + remaining
         let label = "\(min(total, run.results.count + 1)) / \(total)"
         return VStack(alignment: .leading, spacing: Space.small) {
-            HStack {
-                Text(label).monospacedDigit().skeletonInk()
-                Spacer()
-                if run.shortened { Text("短縮版").skeletonInk().accessibilityIdentifier("ritual.shortened") }
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    Text(label).monospacedDigit().skeletonInk()
+                    Spacer()
+                    shortenedLabel
+                }
+                VStack(alignment: .leading, spacing: Space.tiny) {
+                    Text(label).monospacedDigit().skeletonInk()
+                    shortenedLabel
+                }
             }
             .font(.subheadline).foregroundStyle(Ink.sub(contrast))
             ProgressView(value: Double(run.results.count), total: Double(max(1, total)))
@@ -78,6 +84,10 @@ struct RitualStepView: View {
                 .accessibilityLabel("手順の進み具合").accessibilityValue(label)
                 .accessibilityIdentifier("ritual.progress")
         }
+    }
+
+    @ViewBuilder private var shortenedLabel: some View {
+        if run.shortened { Text("短縮版").skeletonInk().accessibilityIdentifier("ritual.shortened") }
     }
 }
 

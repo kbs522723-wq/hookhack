@@ -11,6 +11,7 @@ struct TodayScreen: View {
     @State private var pickKind: PlanKind?
     let cards: Namespace.ID
     var focusedPlanID: String? = nil
+    let showPlans: () -> Void
     let detail: (String) -> Void
     let sheet: (AppSheet) -> Void
     let perform: (ActionDestination) -> Void
@@ -19,18 +20,17 @@ struct TodayScreen: View {
         let plans = model.data?.today ?? []
         let noPlans = model.data?.plans.isEmpty ?? true
         let candidates = model.data?.candidates ?? []
-        let isEmpty = plans.isEmpty && candidates.isEmpty
         let captured = model.settings.capture
-        ScreenState(key: "today", empty: isEmpty) {
-            page(plans, candidates: candidates, empty: false, entries: false)
+        ScreenState(key: "today", empty: noPlans) {
+            page(plans, candidates: candidates)
         } placeholder: {
             if model.settings.seed == .empty || captured == "today-empty" {
-                page([], candidates: [], empty: true, entries: true)
+                page([], candidates: [], entries: true)
             } else {
-                page(Fixture.plans, candidates: [], empty: false, entries: false)
+                page(Fixture.plans, candidates: [])
             }
         } emptyView: {
-            page([], candidates: [], empty: true, entries: noPlans)
+            page([], candidates: [], entries: true)
         }
         .onAppear { if captured == "today-dock-open" { expanded = true } }
         .toolbar {
@@ -52,19 +52,19 @@ struct TodayScreen: View {
         }
     }
 
-    private func page(_ plans: [Plan], candidates: [Opportunity], empty: Bool, entries: Bool) -> some View {
+    private func page(_ plans: [Plan], candidates: [Opportunity], entries: Bool = false) -> some View {
         VStack(spacing: Space.small) {
             if let focusedPlanID {
                 ScrollViewReader { proxy in
-                    planList(plans, candidates: candidates, empty: empty, entries: entries)
+                    planList(plans, candidates: candidates, entries: entries)
                         .task(id: plans.contains { $0.id == focusedPlanID }) {
                             proxy.scrollTo(focusedPlanID, anchor: .top)
                         }
                 }
             } else {
-                planList(plans, candidates: candidates, empty: empty, entries: entries)
+                planList(plans, candidates: candidates, entries: entries)
             }
-            if !entries && (!empty || model.data?.plans.contains { $0.status == .active } == true) {
+            if !entries && (!plans.isEmpty || !candidates.isEmpty || model.data?.plans.contains { $0.status == .active } == true) {
                 TodayDock(expanded: $expanded,
                           hasRitual: !activePlans(.ritual).isEmpty || model.settings.hold,
                           hasReplace: !activePlans(.replace).isEmpty || model.settings.hold,
@@ -80,25 +80,28 @@ struct TodayScreen: View {
     }
 
     private var dateLine: some View {
-        let calendar = model.settings.calendar
-        let style = Date.VerbatimFormatStyle(
-            format: "\(month: .defaultDigits)月\(day: .defaultDigits)日 \(weekday: .wide)",
-            locale: Locale(identifier: "ja_JP"), timeZone: calendar.timeZone, calendar: calendar
-        )
-        return Text(verbatim: model.now.formatted(style))
-            .font(.subheadline).foregroundStyle(Ink.sub(contrast)).lineLimit(1).skeletonInk()
+        Text(verbatim: DayLabel.string(for: model.now, calendar: model.settings.calendar))
+            .font(.subheadline).foregroundStyle(Ink.sub(contrast)).skeletonInk()
             .accessibilityIdentifier("today.date")
     }
 
-    private func planList(_ plans: [Plan], candidates: [Opportunity], empty: Bool, entries: Bool) -> some View {
+    private func planList(_ plans: [Plan], candidates: [Opportunity], entries: Bool) -> some View {
         let firstUnrecorded = plans.first { model.data?.latest(for: $0) == nil }
         return PageColumn(scrollID: "today.scroll") {
             dateLine
-            if empty {
-                EmptyMessage(title: entries ? "最初の計画をつくる" : "今日の計画はありません")
+            if entries {
+                EmptyMessage(title: "最初の計画をつくる")
                     .accessibilityIdentifier("today.empty")
-                if entries { KindEntries(prefix: "today.create") { sheet(.editor($0, nil)) } }
+                KindEntries(prefix: "today.create") { sheet(.editor($0, nil)) }
             } else {
+                if plans.isEmpty {
+                    PaperCard {
+                        Text("今日の予定はない").font(.title3.weight(.semibold)).skeletonInk()
+                            .accessibilityIdentifier("today.empty")
+                        Button("計画を見る", action: showPlans)
+                            .buttonStyle(HookButton()).accessibilityIdentifier("today.showPlans")
+                    }
+                }
                 if !candidates.isEmpty {
                     Text("未確認の機会").font(.headline).skeletonInk()
                     ForEach(candidates, id: \.id) { item in
@@ -133,10 +136,9 @@ struct TodayScreen: View {
             Button { detail(plan.id) } label: { PlanHeading(plan: plan) }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("today.detail.\(plan.id)")
-            HStack(spacing: Space.small) {
-                Image(systemName: started ? "checkmark" : (last == nil ? "circle" : "minus"))
-                Text(last?.outcome.label ?? "未記録")
-                if let last, let amount = last.amount { Text("\(amount.formatted())\(last.unit ?? "")") }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: Space.small) { result(last) }.fixedSize(horizontal: true, vertical: false)
+                VStack(alignment: .leading, spacing: Space.tiny) { result(last) }
             }
             .font(.subheadline)
             .foregroundStyle(started ? Ink.accent : (last == nil ? Ink.ink : Ink.caution))
@@ -160,6 +162,12 @@ struct TodayScreen: View {
             }
         }
         .matchedTransitionSource(id: plan.id, in: cards)
+    }
+
+    @ViewBuilder private func result(_ last: Opportunity?) -> some View {
+        Label(last?.outcome.label ?? "未記録",
+              systemImage: last?.outcome == .started ? "checkmark" : (last == nil ? "circle" : "minus"))
+        if let last, let amount = last.amount { Text("\(amount.formatted())\(last.unit ?? "")") }
     }
 
     private func activePlans(_ kind: PlanKind) -> [Plan] {

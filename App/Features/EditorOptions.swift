@@ -33,7 +33,8 @@ struct EditorOptions: View {
                         .accessibilityIdentifier("editor.weekday.\(index + 1)")
                     }
                 }
-                reminder
+                // 通知を予約できるのは、きっかけが時刻の計画だけ。
+                if draft.cue.kind == .time { reminder }
             }
             HookField(title: "短縮版の一動作", text: $draft.miniAction.fieldText, id: "editor.mini")
             HookField(title: "崩れた日の機会", text: $draft.fallbackCue.fieldText, id: "editor.fallback")
@@ -73,12 +74,21 @@ struct EditorOptions: View {
     }
 
     private var reminder: some View {
-        Picker("通知", selection: $draft.reminder) {
-            Text("オフ").tag(ReminderMode.off)
-            Text("毎回").tag(ReminderMode.every)
-            Text("間引く").tag(ReminderMode.thinned)
+        VStack(alignment: .leading, spacing: Space.small) {
+            Text("通知").font(.headline)
+            AdaptiveActions {
+                reminderChoice("オフ", .off)
+                reminderChoice("毎回", .every)
+                reminderChoice("間引く", .thinned)
+            }
         }
-        .frame(minHeight: Space.hit).accessibilityIdentifier("editor.reminder")
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("editor.reminder")
+    }
+
+    private func reminderChoice(_ title: String, _ mode: ReminderMode) -> some View {
+        Choice(title: title, selected: draft.reminder == mode) { draft.reminder = mode }
+            .accessibilityIdentifier("editor.reminder.\(mode.rawValue)")
     }
 
     private var environmentField: some View {
