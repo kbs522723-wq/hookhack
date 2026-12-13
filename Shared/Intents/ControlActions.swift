@@ -1,12 +1,12 @@
 import AppIntents
 import Foundation
 
-nonisolated struct ControlSignalIntent: AppIntent {
-    static let title: LocalizedStringResource = "機会を記録"
-    static let isDiscoverable = false
+struct ControlSignalIntent: AppIntent {
+    nonisolated static let title: LocalizedStringResource = "機会を記録"
+    nonisolated static let isDiscoverable = false
     @Parameter(title: "計画") var planID: String?
 
-    init() {}
+    nonisolated init() {}
     init(planID: String?) { self.planID = planID }
 
     func perform() async throws -> some IntentResult {
@@ -22,14 +22,14 @@ nonisolated enum HookControlDestination: String, AppEnum {
     static let caseDisplayRepresentations: [Self: DisplayRepresentation] = [.pause: "1拍おく"]
 }
 
-nonisolated struct ControlPauseIntent: OpenIntent {
-    static let title: LocalizedStringResource = "1拍おく"
-    static let isDiscoverable = false
-    static let supportedModes: IntentModes = .foreground(.deferred)
+struct ControlPauseIntent: OpenIntent {
+    nonisolated static let title: LocalizedStringResource = "1拍おく"
+    nonisolated static let isDiscoverable = false
+    nonisolated static let supportedModes: IntentModes = .foreground(.deferred)
     @Parameter(title: "画面") var target: HookControlDestination
     @Parameter(title: "計画") var planID: String?
 
-    init() {}
+    nonisolated init() {}
     init(planID: String?) {
         target = .pause
         self.planID = planID

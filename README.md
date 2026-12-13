@@ -1,23 +1,49 @@
 # フックハック
 
-習慣と儀式のための iOS アプリ。「この場面が来たら、この一動作をする」という計画を作り、機会・着手・実行量を分けて記録する。
+習慣と儀式のための iOS アプリ。「もし〈きっかけ〉なら、〈最初の一動作〉をする」という計画を作り、機会・着手・実行量を分けて記録する。悪い習慣は、起きる場面を特定して、同じ場面でする別の一動作に置き換える。
 
-現在は、ビルドと画面確認の経路を通すための最小構成だけがある。
+- 計画は3種類: 身につける、置き換える、儀式（順番のある手順）
+- 記録するもの: その場面があったか、始めたか、量、通知に促されたか、休んだ次の機会に戻れたか
+- 作らないもの: 一律の「21日」「66日」の目標、途切れると 0 に戻る連続日数、ポイントやバッジ
+
+仕様は [docs/spec.md](docs/spec.md)、見た目と動きは [docs/design-system.md](docs/design-system.md)、iPhone の外からの入口は [docs/hooks.md](docs/hooks.md)。
+
+## 技術と選んだ理由
+
+| 層 | 採ったもの | 理由 |
+|---|---|---|
+| 言語と UI | Swift 6、SwiftUI | Liquid Glass の変形と融合をそのまま使える。ウィジェット、コントロール、App Intents、通知を同じ言語と同じ型で書ける。データの競合をコンパイル時に見つけられる |
+| 最低対応 | iOS 26.0（ビルドは Xcode 27.2） | Liquid Glass を標準で使える下限。それより前の OS のために別の見た目を保たずに済む |
+| 状態管理 | `@Observable` と `@MainActor` | 標準の機能だけで済み、Swift 6 の検査と素直に合う |
+| 保存 | OS に入っている SQLite を直接。App Group の共有フォルダ | 本体とウィジェット拡張が別のプロセスから同じ記録を書く。同じ操作が2回届いても1件にする保証を、DB の一意制約で持てる。保存形式の移行を自分で書くので、失敗の原因を読める |
+| 動き | SwiftUI 標準（spring、`navigationTransition(.zoom)`、`contentTransition`、`phaseAnimator`、`sensoryFeedback`） | ガラスの変形や数の変化と同じ仕組みで動く。「視差効果を減らす」への切り替えが短い |
+| プロジェクト定義 | XcodeGen（`project.yml`） | `.xcodeproj` を置かず、差分を読める1つのファイルから毎回生成する |
+| 依存ライブラリ | なし（Apple 標準のみ） | OS や Xcode が上がったときに壊れる箇所が減る |
+| テスト | Swift Testing（判定と集計、保存）、XCUITest（画面） | 判定と集計は Linux でも走る。画面は名前を付けたスクリーンショットと録画を残す |
+| CI | GitHub Actions（`xcode-27`、`ubuntu-24.04`） | Mac が無くてもビルドと画面の確認ができる。公開リポジトリは標準ランナーが無料 |
+
+採らなかったもの。
+
+- Expo（React Native）、Flutter: ウィジェットと App Intents は結局 Swift を別に書くことになる。Flutter は自前で描画するので標準のガラスを継がない
+- SwiftData: 別のプロセスからの更新が画面に届かない、移行が読みにくい、一意制約が CloudKit と両立しない
+- TCA、Lottie、外部の UI 部品: 依存が増える割に、この規模では標準の機能で足りる
 
 ## 構成
 
 | 場所 | 中身 |
 |---|---|
-| `project.yml` | Xcode プロジェクトの定義。`.xcodeproj` は置かず、XcodeGen で毎回生成する |
-| `App/` | アプリ本体（SwiftUI） |
-| `Packages/HookHackCore/` | 画面にも保存にも依存しない判定と集計（Linux でもテストできる） |
-| `UITests/` | 画面のテスト。スクリーンショットを添付として残す |
-| `scripts/ci/` | CI で使う補助スクリプト |
-| `.github/workflows/ci.yml` | ビルド、テスト、スクリーンショットと録画の取り出し |
+| `project.yml` | Xcode プロジェクトの定義 |
+| `Packages/HookHackCore/` | 画面にも保存にも依存しない判定と集計（予定、週の数、所見、儀式の進行、通知の予定） |
+| `Packages/HookHackStore/` | SQLite の保存層 |
+| `App/` | アプリ本体。`DesignSystem/` に色・ガラス・動き・スケルトン、`Features/` に画面 |
+| `Shared/` | 本体と拡張の両方に入れるもの（保存先、App Intents、通知の予約、Live Activity の属性） |
+| `Widgets/` | ウィジェット拡張（ホーム画面、ロック画面、コントロール、Live Activity） |
+| `UITests/` | 画面のテスト。各画面の通常の表示と骨格を撮る |
+| `scripts/ci/` | CI の補助スクリプト |
 
 ## 作るのに要るもの
 
-- Xcode 27.2（iOS 27 SDK）。最低対応は iOS 26.0
+- Xcode 27.2（iOS 27 SDK）
 - XcodeGen 2.49.1
 
 ```sh
@@ -25,11 +51,28 @@ xcodegen generate
 open HookHack.xcodeproj
 ```
 
-識別子は仮の `com.example.HookHack` を入れてある。実機へ入れるときは `HOOKHACK_BUNDLE_ID` と `HOOKHACK_APP_GROUP` を自分のものに差し替える。
+識別子は仮の `com.example.HookHack` と `group.com.example.HookHack` を入れてある。実機へ入れるときは `project.yml` の `HOOKHACK_BUNDLE_ID` と `HOOKHACK_APP_GROUP` を自分のものに差し替える。
 
 ## 確かめ方
 
 `main` へ push すると GitHub Actions が動く。
 
 - `Core (Linux)`: `swift test --package-path Packages/HookHackCore`
-- `iOS (Simulator)`: シミュレータ向けにビルドし、画面のテストを実行する。スクリーンショットと録画は成果物 `ios-artifacts` に入る
+- `iOS (Simulator)`: シミュレータ向けにビルドし、保存層のテストと画面のテストを実行する。スクリーンショットと録画は成果物 `ios-artifacts` に入る
+
+画面のテストは起動引数で状態を固定する。
+
+| 引数 | 働き |
+|---|---|
+| `-seed sample` / `-seed empty` | 架空の計画と記録を入れる／何も無い状態にする |
+| `-now 2026-12-17T09:41:00+09:00` | 今の時刻を固定する |
+| `-skeletonHold`、`-skeletonPhase 0.5` | 骨格のまま止める、光の帯を止める |
+| `-stillBackdrop` | 地のゆっくりした動きを止める |
+| `-reduceMotion` | 「視差効果を減らす」と同じ動きにする |
+
+## まだ無いもの
+
+- Screen Time API による制限（配布には Apple への申請と承認が要る）
+- AlarmKit、位置情報、NFC をアプリの中で持つこと（初版は Shortcuts のオートメーションからつなぐ）
+- 複数の端末の同期。書き出しと読み込み（JSON）で移す
+- 暗い外観

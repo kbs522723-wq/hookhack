@@ -3,8 +3,11 @@ import Foundation
 import HookHackCore
 import HookHackStore
 
-nonisolated struct RecordOpportunityIntent: AppIntent {
-    static let title: LocalizedStringResource = "機会を記録"
+// 型は既定の分離のままにする。型ごと nonisolated にすると、@Parameter の保存領域がコンパイラに拒否される。
+// 枠組みが同期で呼ぶメンバー（題、設定、引数なしの初期化）だけを nonisolated にする。
+struct RecordOpportunityIntent: AppIntent {
+    nonisolated static let title: LocalizedStringResource = "機会を記録"
+    nonisolated init() {}
     @Parameter(title: "計画") var plan: HookPlanEntity
 
     func perform() async throws -> some IntentResult {
@@ -13,12 +16,12 @@ nonisolated struct RecordOpportunityIntent: AppIntent {
     }
 }
 
-nonisolated struct RecordStartedIntent: AppIntent {
-    static let title: LocalizedStringResource = "始めたと記録"
+struct RecordStartedIntent: AppIntent {
+    nonisolated static let title: LocalizedStringResource = "始めたと記録"
     @Parameter(title: "計画") var plan: HookPlanEntity
     @Parameter(title: "量") var amount: Double?
 
-    init() {}
+    nonisolated init() {}
     init(plan: HookPlanEntity) { self.plan = plan }
 
     func perform() async throws -> some IntentResult {
@@ -46,9 +49,10 @@ private extension HookStore {
     }
 }
 
-nonisolated struct PauseHookIntent: AppIntent {
-    static let title: LocalizedStringResource = "1拍おく"
-    static let supportedModes: IntentModes = .foreground(.deferred)
+struct PauseHookIntent: AppIntent {
+    nonisolated static let title: LocalizedStringResource = "1拍おく"
+    nonisolated static let supportedModes: IntentModes = .foreground(.deferred)
+    nonisolated init() {}
     @Parameter(title: "置き換えの計画", optionsProvider: ReplacementOptions()) var plan: HookPlanEntity
 
     func perform() async throws -> some IntentResult {
@@ -57,9 +61,10 @@ nonisolated struct PauseHookIntent: AppIntent {
     }
 }
 
-nonisolated struct StartRitualIntent: AppIntent {
-    static let title: LocalizedStringResource = "儀式を始める"
-    static let supportedModes: IntentModes = .foreground(.deferred)
+struct StartRitualIntent: AppIntent {
+    nonisolated static let title: LocalizedStringResource = "儀式を始める"
+    nonisolated static let supportedModes: IntentModes = .foreground(.deferred)
+    nonisolated init() {}
     @Parameter(title: "儀式の計画", optionsProvider: RitualOptions()) var plan: HookPlanEntity
 
     func perform() async throws -> some IntentResult {
@@ -68,8 +73,9 @@ nonisolated struct StartRitualIntent: AppIntent {
     }
 }
 
-nonisolated struct TestConnectionIntent: AppIntent {
-    static let title: LocalizedStringResource = "接続を試す"
+struct TestConnectionIntent: AppIntent {
+    nonisolated static let title: LocalizedStringResource = "接続を試す"
+    nonisolated init() {}
     @Parameter(title: "計画") var plan: HookPlanEntity
 
     func perform() async throws -> some IntentResult {
