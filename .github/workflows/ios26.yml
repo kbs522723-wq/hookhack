@@ -26,7 +26,8 @@ jobs:
   ios26:
     name: iOS 26 (Simulator)
     # xcode-27 のランナーへ iOS 26.5 のシミュレータを取り込む方法は、初回の起動が2回とも途中で落ちた。
-    # iOS 26 のシミュレータが最初から入っている macos-26 で、ビルドから行う。
+    # iOS 26 のシミュレータが最初から入っている macos-26 で、ビルドからやり直す。
+    # 2026-12-13 の時点で macos-26 に Xcode 27 は無く、Xcode 26.6 でビルドして iOS 26.5 で動かす確認になる。
     runs-on: macos-26
     timeout-minutes: 120
     env:

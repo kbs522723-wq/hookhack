@@ -6,7 +6,7 @@
 - 記録するもの: その場面があったか、始めたか、量、通知に促されたか、休んだ次の機会に戻れたか
 - 作らないもの: 一律の「21日」「66日」の目標、途切れると 0 に戻る連続日数、ポイントやバッジ
 
-仕様は [docs/spec.md](docs/spec.md)、見た目と動きは [docs/design-system.md](docs/design-system.md)、iPhone の外からの入口は [docs/hooks.md](docs/hooks.md)。
+仕様は [docs/spec.md](docs/spec.md)、見た目と動きは [docs/design-system.md](docs/design-system.md)、iPhone の外からの入口は [docs/hooks.md](docs/hooks.md)、実機へ入れる準備は [docs/testflight.md](docs/testflight.md)。
 
 ## 技術と選んだ理由
 
@@ -43,7 +43,7 @@
 
 ## 作るのに要るもの
 
-- Xcode 27.2（iOS 27 SDK）
+- Xcode 27.2（iOS 27 SDK）。Xcode 26.6 でもビルドでき、iOS 26.5 のシミュレータで主なテストが通る（手動のワークフロー `iOS 26` で確認）
 - XcodeGen 2.49.1
 
 ```sh
@@ -58,7 +58,10 @@ open HookHack.xcodeproj
 `main` へ push すると GitHub Actions が動く。
 
 - `Core (Linux)`: `swift test --package-path Packages/HookHackCore`
-- `iOS (Simulator)`: シミュレータ向けにビルドし、保存層のテストと画面のテストを実行する。スクリーンショットと録画は成果物 `ios-artifacts` に入る
+- `iOS (Simulator)`: シミュレータ向けにビルドし、保存層のテストと画面のテストを実行する。スクリーンショットと録画は成果物 `ios-artifacts` に入る。落ちたテストは1回だけやり直し、失敗した試行は `failed-attempts.txt` に残す
+- `iOS (実機向け Release)`: 署名なしで実機向けにアーカイブし、配布物の中身を確かめる
+
+文書と、手動でだけ動かすワークフローの変更では CI は動かない。
 
 画面のテストは起動引数で状態を固定する。
 
@@ -72,6 +75,7 @@ open HookHack.xcodeproj
 
 ## まだ無いもの
 
+- 実機での確認と、TestFlight への送信。署名したビルドはまだ作っていない（[docs/testflight.md](docs/testflight.md)）
 - Screen Time API による制限（配布には Apple への申請と承認が要る）
 - AlarmKit、位置情報、NFC をアプリの中で持つこと（初版は Shortcuts のオートメーションからつなぐ）
 - 複数の端末の同期。書き出しと読み込み（JSON）で移す
