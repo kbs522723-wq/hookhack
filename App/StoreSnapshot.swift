@@ -9,6 +9,7 @@ nonisolated struct StoreSnapshot: Sendable {
     let records: [Opportunity]
     let candidates: [Opportunity]
     let recordVersions: [String: PlanContent]
+    let ongoingRuns: [RitualRun]
 
     func plan(_ id: String) -> Plan? { plans.first { $0.id == id } }
 
@@ -40,7 +41,7 @@ extension HookStore {
             versions[item.id] = try planRevision(planID: item.planID, revision: item.revision)?.version.content
         }
         return StoreSnapshot(day: daily.day, plans: all, today: visible, records: daily.opportunities,
-                             candidates: candidates, recordVersions: versions)
+                             candidates: candidates, recordVersions: versions, ongoingRuns: daily.ongoingRuns)
     }
 
     private func pendingSignals(plans: [Plan], today: [Opportunity]) throws -> [Opportunity] {

@@ -14,6 +14,7 @@ struct DetailScreen: View {
     let id: String
     let sheet: (AppSheet) -> Void
     let open: (PlanDestination) -> Void
+    let perform: (ActionDestination) -> Void
 
     var body: some View {
         let plan = model.data?.plan(id)
@@ -56,6 +57,10 @@ struct DetailScreen: View {
                 Text(plan.content.title).font(.title2.weight(.semibold)).skeletonInk()
                 Text(plan.content.sentence).skeletonInk().accessibilityIdentifier("detail.sentence")
                 if plan.status == .paused { Label("休止中", systemImage: "pause").skeletonInk() }
+                if plan.kind == .replace && plan.status == .active {
+                    Button("1拍おく") { perform(.pause(id)) }.buttonStyle(HookButton())
+                        .accessibilityIdentifier("detail.pause")
+                }
                 Button("試す") { rehearsing = true }.buttonStyle(HookButton())
                     .accessibilityIdentifier("detail.rehearse")
             }

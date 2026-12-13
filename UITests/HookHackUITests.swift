@@ -1,10 +1,6 @@
 import XCTest
 
-final class HookHackUITests: XCTestCase {
-    override func setUpWithError() throws {
-        continueAfterFailure = false
-    }
-
+final class HookHackUITests: HookHackUITestCase {
     @MainActor
     func testSampleScreens() {
         let app = launch(seed: "sample")
@@ -221,7 +217,8 @@ final class HookHackUITests: XCTestCase {
             ("plan-detail", "plan-detail"), ("review-empty", "review-empty"), ("today-empty", "today"),
             ("review", "review"), ("review-row-open", "review-row-open"), ("reflection-sheet", "reflection-sheet"),
             ("history", "history"), ("hook-connections", "hook-connections"), ("hook-recipe", "hook-recipe"),
-            ("settings", "settings"), ("scratch-notes", "scratch-notes")
+            ("settings", "settings"), ("scratch-notes", "scratch-notes"),
+            ("ritual", "ritual"), ("pause", "pause")
         ]
         for (screen, key) in targets {
             let app = launch(seed: "sample", extra: ["-skeletonHold", "-skeletonPhase", "0.5", "-captureScreen", screen])
@@ -231,8 +228,15 @@ final class HookHackUITests: XCTestCase {
         }
     }
 
+}
+
+class HookHackUITestCase: XCTestCase {
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+    }
+
     @MainActor
-    private func launch(seed: String, extra: [String] = []) -> XCUIApplication {
+    func launch(seed: String, extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-seed", seed, "-now", "2026-12-17T09:41:00+09:00", "-stillBackdrop"] + extra
         app.launch()
@@ -240,7 +244,7 @@ final class HookHackUITests: XCTestCase {
     }
 
     @MainActor
-    private func element(_ id: String, in app: XCUIApplication,
+    func element(_ id: String, in app: XCUIApplication,
                          file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
         let item = app.descendants(matching: .any).matching(identifier: id).firstMatch
         XCTAssertTrue(item.waitForExistence(timeout: 10), id, file: file, line: line)
@@ -248,7 +252,7 @@ final class HookHackUITests: XCTestCase {
     }
 
     @MainActor
-    private func first(_ app: XCUIApplication, prefix: String,
+    fileprivate func first(_ app: XCUIApplication, prefix: String,
                        file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
         let query = NSPredicate(format: "identifier BEGINSWITH %@", prefix)
         let item = app.buttons.matching(query).firstMatch
@@ -257,31 +261,35 @@ final class HookHackUITests: XCTestCase {
     }
 
     @MainActor
-    private func tap(_ id: String, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+    func tap(_ id: String, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
         element(id, in: app, file: file, line: line).tap()
     }
 
     @MainActor
-    private func scrollTo(_ id: String, inside scrollID: String, in app: XCUIApplication) -> XCUIElement {
+    func scrollTo(_ id: String, inside scrollID: String, in app: XCUIApplication) -> XCUIElement {
         let item = app.descendants(matching: .any).matching(identifier: id).firstMatch
         let scroll = app.scrollViews[scrollID]
         XCTAssertTrue(scroll.waitForExistence(timeout: 5))
-        for _ in 0..<6 {
+        // 大きく弾くと目的の要素を通り過ぎる。画面の4分の1ずつ、要素のある向きへ送る。
+        for _ in 0..<16 {
             if item.waitForExistence(timeout: 0.4), item.isHittable { return item }
-            scroll.swipeUp()
+            let above = item.exists && item.frame.midY < scroll.frame.midY
+            let from = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: above ? 0.4 : 0.65))
+            let to = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: above ? 0.65 : 0.4))
+            from.press(forDuration: 0.05, thenDragTo: to)
         }
         XCTAssertTrue(item.isHittable, id)
         return item
     }
 
     @MainActor
-    private func waitForLabel(_ text: String, on item: XCUIElement) {
+    func waitForLabel(_ text: String, on item: XCUIElement) {
         let changed = expectation(for: NSPredicate(format: "label CONTAINS %@", text), evaluatedWith: item)
         wait(for: [changed], timeout: 5)
     }
 
     @MainActor
-    private func attachScreenshot(named name: String) {
+    func attachScreenshot(named name: String) {
         // 入場とシートの遷移が落ち着いてから撮る。
         Thread.sleep(forTimeInterval: 0.6)
         let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())

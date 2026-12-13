@@ -42,14 +42,18 @@ struct ScratchNotesScreen: View {
             }
             if !resolved.isEmpty {
                 PaperCard {
-                    DisclosureGroup("片づけたメモ（\(resolved.count)）", isExpanded: $showResolved) {
+                    // 識別子は見出しに付ける。入れ物に付けると、中の行の識別子が上書きされる。
+                    DisclosureGroup(isExpanded: $showResolved) {
                         ForEach(resolved, id: \.id) { note in
                             Label(note.text, systemImage: "checkmark").frame(maxWidth: .infinity, alignment: .leading)
                                 .padding(.vertical, Space.small).skeletonInk()
                                 .accessibilityIdentifier("scratch.done.\(note.id)")
                         }
+                    } label: {
+                        Text("片づけたメモ（\(resolved.count)）")
+                            .accessibilityIdentifier("scratch.resolved")
                     }
-                    .frame(minHeight: Space.hit).accessibilityIdentifier("scratch.resolved")
+                    .frame(minHeight: Space.hit)
                 }
             }
         }

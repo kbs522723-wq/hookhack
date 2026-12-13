@@ -15,6 +15,7 @@ nonisolated struct LaunchSettings: Sendable {
     let stillBackdrop: Bool
     let capture: String?
     let group: String?
+    private let seedSession: UUID
 
     init(arguments: [String] = ProcessInfo.processInfo.arguments) {
         func value(_ key: String) -> String? {
@@ -22,6 +23,7 @@ nonisolated struct LaunchSettings: Sendable {
             return arguments[index + 1]
         }
         seed = arguments.contains("-seed") ? (value("-seed").flatMap(Seed.init(rawValue:)) ?? .empty) : nil
+        seedSession = value("-seedSession").flatMap(UUID.init(uuidString:)) ?? UUID()
         let raw = value("-now") ?? ""
         fixedDate = ISO8601DateFormatter().date(from: raw)
         var cal = Calendar.autoupdatingCurrent
@@ -40,13 +42,28 @@ nonisolated struct LaunchSettings: Sendable {
 
     var now: Date { fixedDate ?? Date() }
 
-    func openStore() throws -> HookStore {
-        if seed != nil { return try HookStore(inMemory: calendar) }
+    var presentedRitualID: String? {
+        get { UserDefaults.standard.string(forKey: presentationKey) }
+        nonmutating set { UserDefaults.standard.set(newValue, forKey: presentationKey) }
+    }
+
+    private var presentationKey: String {
+        seed == nil ? "presentedRitualID" : "seedPresentedRitualID"
+    }
+
+    func storeURL() throws -> URL {
         let manager = FileManager.default
+        if seed != nil {
+            return manager.temporaryDirectory.appendingPathComponent("HookHack-seed-\(seedSession).sqlite")
+        }
         let shared = group.flatMap { manager.containerURL(forSecurityApplicationGroupIdentifier: $0) }
         let directory = try shared ?? manager.url(for: .applicationSupportDirectory, in: .userDomainMask,
                                                   appropriateFor: nil, create: true)
-        return try HookStore(fileURL: directory.appendingPathComponent("HookHack.sqlite"), calendar: calendar)
+        return directory.appendingPathComponent("HookHack.sqlite")
+    }
+
+    func openStore() throws -> HookStore {
+        try HookStore(fileURL: storeURL(), calendar: calendar)
     }
 }
 

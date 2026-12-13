@@ -1,0 +1,124 @@
+import XCTest
+
+final class RitualPauseUITests: HookHackUITestCase {
+    @MainActor
+    func testRitualRestoresStepAndHandsOffToNextRun() {
+        let app = launch(seed: "sample", extra: ["-seedSession", UUID().uuidString])
+        tap("dock.toggle", in: app)
+        tap("dock.ritual", in: app)
+        waitForLabel("明かりを落とす", on: element("ritual.step", in: app))
+        attachScreenshot(named: "ritual-step-1")
+        tap("ritual.complete", in: app)
+        waitForLabel("明日の服を置く", on: element("ritual.step", in: app))
+        attachScreenshot(named: "ritual-step-2")
+        app.terminate()
+        app.launch()
+        waitForLabel("明日の服を置く", on: element("ritual.step", in: app))
+        tap("ritual.close", in: app)
+        let accessory = element("today.ritualAccessory", in: app)
+        waitForLabel("明日の服を置く", on: accessory)
+        attachScreenshot(named: "today-ritual-accessory")
+        accessory.tap()
+        waitForLabel("明日の服を置く", on: element("ritual.step", in: app))
+        tap("ritual.shorten", in: app)
+        _ = element("ritual.shortened", in: app)
+        waitForLabel("歯を磨く", on: element("ritual.step", in: app))
+        waitForLabel("残り120秒", on: element("ritual.timer", in: app))
+        attachScreenshot(named: "ritual-shortened")
+        tap("ritual.pause", in: app)
+        _ = element("ritual.paused", in: app)
+        XCTAssertFalse(element("ritual.complete", in: app).isEnabled)
+        attachScreenshot(named: "ritual-paused")
+        tap("ritual.resume", in: app)
+        tap("ritual.complete", in: app)
+        let handoff = element("record.handoff", in: app)
+        handoff.tap()
+        handoff.typeText("Open the curtains\n")
+        scrollTo("record.save", inside: "record.scroll", in: app).tap()
+        tap("dock.toggle", in: app)
+        tap("dock.ritual", in: app)
+        waitForLabel("Open the curtains", on: element("ritual.handoff", in: app))
+        waitForLabel("明かりを落とす", on: element("ritual.step", in: app))
+    }
+
+    @MainActor
+    func testRitualTimerKeepsElapsedTimeAndWaitsAtZero() {
+        let app = launch(seed: "sample", extra: ["-seedSession", UUID().uuidString])
+        tap("dock.toggle", in: app)
+        tap("dock.ritual", in: app)
+        tap("ritual.skip", in: app)
+        tap("ritual.shorten", in: app)
+        _ = element("ritual.timer", in: app)
+        func reopen(at time: String) {
+            app.terminate()
+            let index = app.launchArguments.firstIndex(of: "-now")!
+            app.launchArguments[index + 1] = "2026-12-17T\(time)+09:00"
+            app.launch()
+        }
+        reopen(at: "09:41:30")
+        waitForLabel("残り90秒", on: element("ritual.timer", in: app))
+        tap("ritual.pause", in: app)
+        _ = element("ritual.paused", in: app)
+        reopen(at: "09:43:30")
+        waitForLabel("残り90秒", on: element("ritual.timer", in: app))
+        tap("ritual.resume", in: app)
+        _ = element("ritual.pause", in: app)
+        reopen(at: "09:45:01")
+        _ = element("ritual.timeUp", in: app)
+        waitForLabel("歯を磨く", on: element("ritual.step", in: app))
+        tap("ritual.more", in: app)
+        tap("ritual.end", in: app)
+        tap("ritual.confirmEnd", in: app)
+        _ = element("today.date", in: app)
+        XCTAssertFalse(app.buttons["today.ritualAccessory"].exists)
+    }
+
+    @MainActor
+    func testPauseRecordsSubstituteOnToday() {
+        let app = launch(seed: "sample")
+        let card = replacementCard(in: app)
+        let id = String(card.identifier.dropFirst("today.detail.".count))
+        waitForLabel("未記録", on: element("today.result.\(id)", in: app))
+        tap("dock.toggle", in: app)
+        tap("dock.pause", in: app)
+        waitForLabel("枕元の本を1ページ開く", on: element("pause.action", in: app))
+        attachScreenshot(named: "pause")
+        tap("pause.relief", in: app)
+        app.buttons["不安"].tap()
+        XCTAssertEqual(element("pause.relief", in: app).value as? String, "不安")
+        attachScreenshot(named: "pause-relief-selected")
+        tap("pause.substitute", in: app)
+        waitForLabel("始めた", on: element("today.result.\(id)", in: app))
+        scrollTo("today.edit.\(id)", inside: "today.scroll", in: app).tap()
+        let substitute = scrollTo("record.substitute", inside: "record.scroll", in: app)
+        XCTAssertEqual(substitute.value as? String, "した")
+    }
+
+    @MainActor
+    func testPauseFromDetailRecordsOldBehaviorChoices() {
+        for (action, outcome, oldBehavior) in [("refrain", "始めた", "しなかった"), ("original", "見送った", "した")] {
+            let app = launch(seed: "sample", extra: ["-reduceMotion"])
+            let card = replacementCard(in: app)
+            let id = String(card.identifier.dropFirst("today.detail.".count))
+            card.tap()
+            tap("detail.pause", in: app)
+            tap("pause.\(action)", in: app)
+            _ = element("detail.pause", in: app)
+            app.navigationBars.buttons.element(boundBy: 0).tap()
+            waitForLabel(outcome, on: element("today.result.\(id)", in: app))
+            scrollTo("today.edit.\(id)", inside: "today.scroll", in: app).tap()
+            let field = scrollTo("record.oldBehavior", inside: "record.scroll", in: app)
+            XCTAssertEqual(field.value as? String, oldBehavior)
+            app.terminate()
+        }
+    }
+
+    @MainActor
+    private func replacementCard(in app: XCUIApplication) -> XCUIElement {
+        let query = NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "today.detail.", "動画")
+        let card = app.buttons.matching(query).firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        for _ in 0..<4 where !card.isHittable { app.scrollViews.firstMatch.swipeUp() }
+        return card
+    }
+}

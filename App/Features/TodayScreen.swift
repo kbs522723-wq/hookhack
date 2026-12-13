@@ -12,6 +12,7 @@ struct TodayScreen: View {
     let cards: Namespace.ID
     let detail: (String) -> Void
     let sheet: (AppSheet) -> Void
+    let perform: (ActionDestination) -> Void
 
     var body: some View {
         let plans = model.data?.today ?? []
@@ -45,7 +46,7 @@ struct TodayScreen: View {
             get: { pickKind != nil }, set: { if !$0 { pickKind = nil } }
         ), presenting: pickKind) { kind in
             ForEach(activePlans(kind), id: \.id) { plan in
-                Button(plan.content.title) { detail(plan.id) }.accessibilityIdentifier("dock.plan.\(plan.id)")
+                Button(plan.content.title) { openAction(plan) }.accessibilityIdentifier("dock.plan.\(plan.id)")
             }
         }
     }
@@ -81,7 +82,7 @@ struct TodayScreen: View {
 
     private func planList(_ plans: [Plan], candidates: [Opportunity], empty: Bool, entries: Bool) -> some View {
         let firstUnrecorded = plans.first { model.data?.latest(for: $0) == nil }
-        return PageColumn {
+        return PageColumn(scrollID: "today.scroll") {
             dateLine
             if empty {
                 EmptyMessage(title: entries ? "最初の計画をつくる" : "今日の計画はありません")
@@ -156,8 +157,12 @@ struct TodayScreen: View {
 
     private func openKind(_ kind: PlanKind) {
         let choices = activePlans(kind)
-        if choices.count == 1, let first = choices.first { detail(first.id) }
+        if choices.count == 1, let first = choices.first { openAction(first) }
         else if !choices.isEmpty { pickKind = kind }
+    }
+
+    private func openAction(_ plan: Plan) {
+        perform(plan.kind == .ritual ? .ritual(plan.id, nil) : .pause(plan.id))
     }
 
     private func start(_ plan: Plan) {

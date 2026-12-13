@@ -37,17 +37,28 @@ struct RootView: View {
     @Environment(\.scenePhase) private var scene
     @State private var tab: HomeTab = .today
     @State private var cache = StorePageCache()
+    @State private var action: ActionDestination?
+    @State private var checkedRestoration = false
 
     var body: some View {
         TabView(selection: $tab) {
-            Tab("今日", systemImage: "sun.max", value: HomeTab.today) { PlanStack(tab: .today) }
+            Tab("今日", systemImage: "sun.max", value: HomeTab.today) { PlanStack(tab: .today) { action = $0 } }
                 .accessibilityIdentifier("tab.today")
-            Tab("計画", systemImage: "list.bullet.rectangle", value: HomeTab.plans) { PlanStack(tab: .plans) }
+            Tab("計画", systemImage: "list.bullet.rectangle", value: HomeTab.plans) { PlanStack(tab: .plans) { action = $0 } }
                 .accessibilityIdentifier("tab.plans")
             Tab("ふりかえり", systemImage: "calendar", value: HomeTab.review) {
                 NavigationStack { ReviewScreen() }
             }
             .accessibilityIdentifier("tab.review")
+        }
+        .modifier(RitualAccessory(run: model.data?.ongoingRuns.first) { action = $0 })
+        .fullScreenCover(item: $action, onDismiss: { model.settings.presentedRitualID = nil }) { destination in
+            NavigationStack {
+                switch destination {
+                case let .ritual(planID, runID): RitualScreen(planID: planID, requestedRunID: runID)
+                case let .pause(id): PauseScreen(planID: id)
+                }
+            }
         }
         .environment(\.hookReduceMotion, systemMotion || model.settings.reduceMotion)
         .environment(cache)
@@ -55,6 +66,14 @@ struct RootView: View {
         .tint(Ink.accent)
         .preferredColorScheme(.light)
         .task(id: model.retry) { await model.observe() }
+        .task(id: model.data != nil) {
+            guard let data = model.data, !checkedRestoration else { return }
+            checkedRestoration = true
+            if action == nil, !model.settings.hold,
+               let run = data.ongoingRuns.first(where: { $0.id == model.settings.presentedRitualID }) {
+                action = .ritual(run.planID, run.id)
+            }
+        }
         .onChange(of: scene) { _, phase in
             if phase == .active { Task { await model.reload() } }
         }
@@ -62,6 +81,8 @@ struct RootView: View {
             Task { await model.reload() }
         }
         .onAppear {
+            if model.settings.capture == "ritual" { action = .ritual("skeleton", nil) }
+            if model.settings.capture == "pause" { action = .pause("skeleton") }
             if let target = model.settings.capture,
                ["review", "review-empty", "review-row-open", "reflection-sheet"].contains(target) { tab = .review }
             if model.settings.capture == "plans" { tab = .plans }
@@ -77,12 +98,13 @@ private struct PlanStack: View {
     @State private var sheet: AppSheet?
     @State private var didRoute = false
     let tab: HomeTab
+    let perform: (ActionDestination) -> Void
 
     var body: some View {
         NavigationStack(path: $path) {
             Group {
                 if tab == .today {
-                    TodayScreen(cards: cards, detail: open, sheet: { sheet = $0 })
+                    TodayScreen(cards: cards, detail: open, sheet: { sheet = $0 }, perform: perform)
                 } else {
                     PlansScreen(cards: cards, detail: open, sheet: { sheet = $0 })
                 }
@@ -91,7 +113,7 @@ private struct PlanStack: View {
             .navigationDestination(for: PlanDestination.self) { destination in
                 switch destination {
                 case let .detail(id):
-                    let detail = DetailScreen(id: id, sheet: { sheet = $0 }, open: { path.append($0) })
+                    let detail = DetailScreen(id: id, sheet: { sheet = $0 }, open: { path.append($0) }, perform: perform)
                     if reduced {
                         detail.modifier(DetailFade())
                     } else {

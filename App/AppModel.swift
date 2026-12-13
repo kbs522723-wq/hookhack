@@ -32,7 +32,7 @@ final class AppModel {
                 let config = settings
                 db = try await Task.detached {
                     let fresh = try config.openStore()
-                    if config.seed == .sample {
+                    if config.seed == .sample, try await fresh.plans().isEmpty {
                         try await fresh.seedSample(at: config.now, calendar: config.calendar)
                     }
                     return fresh

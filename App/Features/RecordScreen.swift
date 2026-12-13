@@ -9,12 +9,14 @@ struct RecordScreen: View {
     let record: Opportunity?
     let canChoose: Bool
     let fromHistory: Bool
+    let completedRunID: String?
 
-    init(planID: String, record: Opportunity?, canChoose: Bool, fromHistory: Bool = false) {
+    init(planID: String, record: Opportunity?, canChoose: Bool, fromHistory: Bool = false, completedRunID: String? = nil) {
         _selected = State(initialValue: planID)
         self.record = record
         self.canChoose = canChoose
         self.fromHistory = fromHistory
+        self.completedRunID = completedRunID
     }
 
     var body: some View {
@@ -70,7 +72,7 @@ struct RecordScreen: View {
                 .frame(minHeight: Space.hit)
                 .accessibilityIdentifier("record.plan")
             }
-            RecordForm(plan: plan, version: version, existing: existing, fromHistory: fromHistory)
+            RecordForm(plan: plan, version: version, existing: existing, fromHistory: fromHistory, completedRunID: completedRunID)
                 .id(plan.id)
         }
     }
@@ -81,6 +83,8 @@ private struct RecordForm: View {
     @Environment(\.dismiss) private var dismiss
     let plan: Plan
     let fromHistory: Bool
+    let completedRunID: String?
+    @State private var handoff = ""
     @State private var version: PlanContent
     @State private var revision: Int
     @State private var original: Opportunity?
@@ -96,9 +100,10 @@ private struct RecordForm: View {
     @State private var saving = false
     @State private var error: String?
 
-    init(plan: Plan, version: PlanContent, existing: Opportunity?, fromHistory: Bool) {
+    init(plan: Plan, version: PlanContent, existing: Opportunity?, fromHistory: Bool, completedRunID: String?) {
         self.plan = plan
         self.fromHistory = fromHistory
+        self.completedRunID = completedRunID
         _version = State(initialValue: version)
         _revision = State(initialValue: existing?.revision ?? plan.revision)
         _original = State(initialValue: existing)
@@ -117,6 +122,9 @@ private struct RecordForm: View {
         PaperCard {
             Text(version.title).font(.title3.weight(.semibold)).skeletonInk()
             Text(version.firstAction).skeletonInk()
+            if completedRunID != nil {
+                HookField(title: "次の最初の一手", text: $handoff, id: "record.handoff")
+            }
             Text("結果").font(.headline).skeletonInk()
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: Space.small) { choices }.fixedSize(horizontal: true, vertical: false)
@@ -207,7 +215,13 @@ private struct RecordForm: View {
                     row.oldBehavior = oldBehavior
                     row.substitute = substitute
                     row.note = note.nonempty
-                    try await db.saveOpportunity(row, replacing: original, at: now, operationID: UUID().uuidString)
+                    if let completedRunID, let original, let next = handoff.nonempty {
+                        row.updatedAt = now
+                        try await db.saveCompletionRecord(row, replacing: original, handoff: next,
+                                                          runID: completedRunID, file: model.settings.storeURL())
+                    } else {
+                        try await db.saveOpportunity(row, replacing: original, at: now, operationID: UUID().uuidString)
+                    }
                 }
                 if done { dismiss() }
             } catch { self.error = error.localizedDescription }
