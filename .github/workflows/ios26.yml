@@ -54,8 +54,15 @@ jobs:
         run: |
           UDID="$(python3 scripts/ci/pick_simulator.py)"
           echo "SIM_UDID=$UDID" >> "$GITHUB_ENV"
-          xcrun simctl boot "$UDID" || true
-          xcrun simctl bootstatus "$UDID" -b
+          # 取り込んだ直後の初回起動は、途中で止まることがある。止めてやり直す。
+          for attempt in 1 2 3; do
+            xcrun simctl boot "$UDID" || true
+            if xcrun simctl bootstatus "$UDID" -b; then break; fi
+            echo "起動に失敗した（${attempt} 回目）"
+            xcrun simctl shutdown "$UDID" || true
+            sleep 15
+            if [ "$attempt" = 3 ]; then exit 1; fi
+          done
           xcrun simctl ui "$UDID" appearance light
           xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4 || true
 
