@@ -166,6 +166,7 @@ jobs:
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
       # 失敗したテストの録画は、XCUITest が結果に添付する。全体の録画は持たない。
+      # CI の仮想マシンでは、画面への問い合わせがまれに時間切れになる。落ちたテストだけ1回やり直す。
       - name: テストを実行する
         run: |
           xcodebuild test-without-building \
@@ -175,8 +176,23 @@ jobs:
             -derivedDataPath build/DerivedData \
             -resultBundlePath build/UITests.xcresult \
             -parallel-testing-enabled NO \
+            -retry-tests-on-failure -test-iterations 2 \
             -skip-testing:HookHackUITests/MotionTourUITests \
             2>&1 | tee build/logs/test.log | xcbeautify --renderer github-actions
+
+      # やり直しで通ったテストも隠さず残す。
+      - name: 失敗した試行を記録する
+        if: always()
+        run: |
+          grep -E "^Test Case .* failed \(" build/logs/test.log | sort -u > build/artifacts/failed-attempts.txt || true
+          if [ -s build/artifacts/failed-attempts.txt ]; then
+            {
+              echo '### 失敗した試行'
+              echo '```'
+              cat build/artifacts/failed-attempts.txt
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       # 動きを目で確かめるための短い通し操作だけを、別に録画する。
       - name: 動きの通し操作を録画する

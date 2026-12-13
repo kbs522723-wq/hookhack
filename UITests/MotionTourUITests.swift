@@ -2,11 +2,18 @@ import XCTest
 
 final class MotionTourUITests: HookHackUITestCase {
     @MainActor
-    func testMotionTour() async throws {
+    func testMotionTour() async throws { try await tour(extra: []) }
+
+    // 「視差効果を減らす」と同じ動きでも同じ操作が通ることを、続けて録画に残す。
+    @MainActor
+    func testMotionTourReduced() async throws { try await tour(extra: ["-reduceMotion"]) }
+
+    @MainActor
+    private func tour(extra: [String]) async throws {
         let clock = ContinuousClock()
         let start = clock.now
         let app = XCUIApplication()
-        app.launchArguments = ["-seed", "sample", "-now", "2026-12-17T09:41:00+09:00"]
+        app.launchArguments = ["-seed", "sample", "-now", "2026-12-17T09:41:00+09:00"] + extra
         app.launch()
 
         // 各操作に0.8秒の間を置く。録画の見せ場には開始からの時刻を使い、遅い端末で待ち時間を重ねない。
