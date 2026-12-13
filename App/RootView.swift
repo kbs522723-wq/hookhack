@@ -148,8 +148,10 @@ private struct PlanStack: View {
                 switch destination {
                 case let .detail(id):
                     let detail = DetailScreen(id: id, sheet: { sheet = $0 }, open: { path.append($0) }, perform: perform)
+                    // 「視差効果を減らす」ではカードからの拡大を使わず、OS の標準の遷移に任せる。
+                    // 動きを止めて押し込み、自前で薄く現す作りは、中身が数秒出ないことがあったのでやめた。
                     if reduced {
-                        detail.modifier(DetailFade())
+                        detail
                     } else {
                         detail.navigationTransition(.zoom(sourceID: id, in: cards))
                     }
@@ -202,17 +204,6 @@ private struct PlanStack: View {
     }
 
     private func open(_ id: String) {
-        var transaction = Transaction()
-        transaction.disablesAnimations = reduced
-        withTransaction(transaction) { path.append(.detail(id)) }
-    }
-}
-
-private struct DetailFade: ViewModifier {
-    @State private var visible = false
-    func body(content: Content) -> some View {
-        content.opacity(visible ? 1 : 0).onAppear {
-            withAnimation(Motion.fade) { visible = true }
-        }
+        path.append(.detail(id))
     }
 }
