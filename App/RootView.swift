@@ -39,10 +39,14 @@ struct RootView: View {
     @State private var cache = StorePageCache()
     @State private var action: ActionDestination?
     @State private var checkedRestoration = false
+    @State private var routeSession = UUID()
+    @State private var todayPlanID: String?
 
     var body: some View {
         TabView(selection: $tab) {
-            Tab("今日", systemImage: "sun.max", value: HomeTab.today) { PlanStack(tab: .today) { action = $0 } }
+            Tab("今日", systemImage: "sun.max", value: HomeTab.today) {
+                PlanStack(tab: .today, focusedPlanID: todayPlanID) { action = $0 }
+            }
                 .accessibilityIdentifier("tab.today")
             Tab("計画", systemImage: "list.bullet.rectangle", value: HomeTab.plans) { PlanStack(tab: .plans) { action = $0 } }
                 .accessibilityIdentifier("tab.plans")
@@ -51,6 +55,7 @@ struct RootView: View {
             }
             .accessibilityIdentifier("tab.review")
         }
+        .id(routeSession)
         .modifier(RitualAccessory(run: model.data?.ongoingRuns.first) { action = $0 })
         .fullScreenCover(item: $action, onDismiss: { model.settings.presentedRitualID = nil }) { destination in
             NavigationStack {
@@ -68,6 +73,7 @@ struct RootView: View {
         .task(id: model.retry) { await model.observe() }
         .task(id: model.data != nil) {
             guard let data = model.data, !checkedRestoration else { return }
+            if takePendingRoute() { return }
             checkedRestoration = true
             if action == nil, !model.settings.hold,
                let run = data.ongoingRuns.first(where: { $0.id == model.settings.presentedRitualID }) {
@@ -76,6 +82,12 @@ struct RootView: View {
         }
         .onChange(of: scene) { _, phase in
             if phase == .active { Task { await model.reload() } }
+        }
+        .onChange(of: model.generation) {
+            _ = takePendingRoute()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: PendingRoute.changed).receive(on: RunLoop.main)) { _ in
+            if scene == .active { Task { await model.reload() } }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
             Task { await model.reload() }
@@ -88,6 +100,23 @@ struct RootView: View {
             if model.settings.capture == "plans" { tab = .plans }
         }
     }
+
+    @discardableResult
+    private func takePendingRoute() -> Bool {
+        guard scene == .active, let data = model.data,
+              let route = PendingRoute.take(from: HookPreferences.defaults(model.settings)),
+              let plan = data.plan(route.planID) else { return false }
+        checkedRestoration = true
+        tab = .today
+        todayPlanID = route.kind == .today ? plan.id : nil
+        routeSession = route.id
+        switch route.kind {
+        case .today: action = nil
+        case .pause: action = .pause(plan.id)
+        case .ritual: action = .ritual(plan.id, nil)
+        }
+        return true
+    }
 }
 
 private struct PlanStack: View {
@@ -98,13 +127,15 @@ private struct PlanStack: View {
     @State private var sheet: AppSheet?
     @State private var didRoute = false
     let tab: HomeTab
+    var focusedPlanID: String? = nil
     let perform: (ActionDestination) -> Void
 
     var body: some View {
         NavigationStack(path: $path) {
             Group {
                 if tab == .today {
-                    TodayScreen(cards: cards, detail: open, sheet: { sheet = $0 }, perform: perform)
+                    TodayScreen(cards: cards, focusedPlanID: focusedPlanID, detail: open,
+                                sheet: { sheet = $0 }, perform: perform)
                 } else {
                     PlansScreen(cards: cards, detail: open, sheet: { sheet = $0 })
                 }
@@ -145,6 +176,9 @@ private struct PlanStack: View {
             .preferredColorScheme(.light)
         }
         .task(id: model.data != nil) {
+            if let focusedPlanID, let data = model.data, !data.today.contains(where: { $0.id == focusedPlanID }) {
+                path = [.detail(focusedPlanID)]
+            }
             guard tab == .today, !didRoute, model.data != nil, let target = model.settings.capture else { return }
             didRoute = true
             let plan = model.data?.plans.first ?? Fixture.reading

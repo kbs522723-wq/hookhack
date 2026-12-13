@@ -144,7 +144,8 @@ extension RitualRun: SQLRecord {
         try self.init(
             id: row.string("id"), planID: row.string("plan_id"), revision: row.int("revision"),
             opportunityID: row.string("opportunity_id"), state: row.enumeration("state"),
-            steps: row.json("steps"), results: row.json("results"), currentIndex: row.int("current_index"),
+            steps: row.json("steps"), results: row.json("results", as: StoredStepResults.self).steps,
+            currentIndex: row.int("current_index"),
             shortened: row.bool("shortened"), handoffNote: row.optional("handoff_note", row.string),
             startedAt: row.date("started_at"), updatedAt: row.date("updated_at"),
             endedAt: row.optional("ended_at", row.date)

@@ -10,6 +10,7 @@ struct TodayScreen: View {
     @State private var feedback = 0
     @State private var pickKind: PlanKind?
     let cards: Namespace.ID
+    var focusedPlanID: String? = nil
     let detail: (String) -> Void
     let sheet: (AppSheet) -> Void
     let perform: (ActionDestination) -> Void
@@ -53,7 +54,16 @@ struct TodayScreen: View {
 
     private func page(_ plans: [Plan], candidates: [Opportunity], empty: Bool, entries: Bool) -> some View {
         VStack(spacing: Space.small) {
-            planList(plans, candidates: candidates, empty: empty, entries: entries)
+            if let focusedPlanID {
+                ScrollViewReader { proxy in
+                    planList(plans, candidates: candidates, empty: empty, entries: entries)
+                        .task(id: plans.contains { $0.id == focusedPlanID }) {
+                            proxy.scrollTo(focusedPlanID, anchor: .top)
+                        }
+                }
+            } else {
+                planList(plans, candidates: candidates, empty: empty, entries: entries)
+            }
             if !entries && (!empty || model.data?.plans.contains { $0.status == .active } == true) {
                 TodayDock(expanded: $expanded,
                           hasRitual: !activePlans(.ritual).isEmpty || model.settings.hold,
@@ -110,6 +120,7 @@ struct TodayScreen: View {
                 ForEach(Array(plans.enumerated()), id: \.element.id) { index, plan in
                     row(plan, primary: plan.id == firstUnrecorded?.id)
                         .enterRow("today.\(plan.id)", index: index)
+                        .id(plan.id)
                 }
             }
         }

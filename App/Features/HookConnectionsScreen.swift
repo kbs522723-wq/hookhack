@@ -152,8 +152,8 @@ struct HookRecipeScreen: View {
                         if testing && binding.enabled {
                             Button("試験信号を送る") {
                                 write { db, date in
-                                    try await db.receiveSignal(planID: planID, source: binding.source, bindingID: binding.id,
-                                                               at: date, isTest: true, operationID: UUID().uuidString)
+                                    try await HookActions.test(db, planID: planID, source: binding.source,
+                                                               bindingID: binding.id, at: date)
                                 }
                             }
                             .buttonStyle(HookButton(primary: true)).disabled(busy)

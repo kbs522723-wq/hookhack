@@ -5,7 +5,7 @@ import HookHackStore
 
 enum HookPreferences {
     static let reminderKey = "defaultReminder"
-    static let lockTitleKey = "showPlanNameOnLockScreen"
+    static let lockTitleKey = HookEnvironment.lockTitleKey
     private static let seeded: UserDefaults = {
         let name = "HookHack.sample"
         let defaults = UserDefaults(suiteName: name) ?? .standard
@@ -15,7 +15,7 @@ enum HookPreferences {
 
     static func defaults(_ settings: LaunchSettings) -> UserDefaults {
         if settings.seed != nil { return seeded }
-        return settings.group.flatMap { UserDefaults(suiteName: $0) } ?? .standard
+        return HookEnvironment.defaults
     }
 
     static func reminder(_ settings: LaunchSettings) -> ReminderMode {
@@ -45,6 +45,7 @@ struct SettingsScreen: View {
         .navigationTitle("設定").navigationBarTitleDisplayMode(.inline)
         .toolbar { SheetClose(id: "settings.close") }
         .task(id: scene) { await refreshStatus() }
+        .onChange(of: showTitle) { Task { await model.refreshHooks() } }
         .operationAlert($error)
     }
 
@@ -110,6 +111,7 @@ struct SettingsScreen: View {
             do {
                 if try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) {
                     reminder = raw
+                    await model.refreshHooks()
                 } else {
                     error = "通知を使うには、iPhoneの設定で通知を許可してください。"
                 }

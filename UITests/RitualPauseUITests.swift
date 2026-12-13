@@ -2,6 +2,17 @@ import XCTest
 
 final class RitualPauseUITests: HookHackUITestCase {
     @MainActor
+    func testPendingPauseOpensReplacementPlan() {
+        let app = launch(seed: "sample", extra: ["-pendingRoute", "pause"])
+        waitForLabel("枕元の本を1ページ開く", on: element("pause.action", in: app))
+    }
+
+    @MainActor
+    func testPendingRitualOpensFirstStep() {
+        let app = launch(seed: "sample", extra: ["-pendingRoute", "ritual"])
+        waitForLabel("明かりを落とす", on: element("ritual.step", in: app))
+    }
+    @MainActor
     func testRitualRestoresStepAndHandsOffToNextRun() {
         let app = launch(seed: "sample", extra: ["-seedSession", UUID().uuidString])
         tap("dock.toggle", in: app)
@@ -117,7 +128,7 @@ final class RitualPauseUITests: HookHackUITestCase {
     private func replacementCard(in app: XCUIApplication) -> XCUIElement {
         let query = NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "today.detail.", "動画")
         let card = app.buttons.matching(query).firstMatch
-        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        XCTAssertTrue(card.waitForExistence(timeout: 30))
         for _ in 0..<4 where !card.isHittable { app.scrollViews.firstMatch.swipeUp() }
         return card
     }

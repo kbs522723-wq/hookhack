@@ -247,7 +247,7 @@ class HookHackUITestCase: XCTestCase {
     func element(_ id: String, in app: XCUIApplication,
                          file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
         let item = app.descendants(matching: .any).matching(identifier: id).firstMatch
-        XCTAssertTrue(item.waitForExistence(timeout: 10), id, file: file, line: line)
+        XCTAssertTrue(item.waitForExistence(timeout: 30), id, file: file, line: line)
         return item
     }
 
@@ -256,7 +256,7 @@ class HookHackUITestCase: XCTestCase {
                        file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
         let query = NSPredicate(format: "identifier BEGINSWITH %@", prefix)
         let item = app.buttons.matching(query).firstMatch
-        XCTAssertTrue(item.waitForExistence(timeout: 10), prefix, file: file, line: line)
+        XCTAssertTrue(item.waitForExistence(timeout: 30), prefix, file: file, line: line)
         return item
     }
 

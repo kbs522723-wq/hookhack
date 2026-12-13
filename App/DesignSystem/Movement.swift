@@ -19,15 +19,22 @@ private struct RowAppearance: ViewModifier {
                 effect.opacity(noMotion || phase.isIdentity ? 1 : Motion.edgeOpacity)
                     .scaleEffect(noMotion || phase.isIdentity ? 1 : Motion.rowScale)
             }
-            .onAppear {
-                guard redaction.isEmpty, !model.appearedRows.contains(id) else { return }
-                let delay = index < 6 ? Double(index) * Motion.stagger : 0
-                let animation = reduced ? Motion.rowFade : Motion.quiet.delay(delay)
-                withAnimation(animation) {
-                    visible = true
-                    model.appearedRows.insert(id)
-                }
-            }
+            .onAppear { reveal() }
+            // 骨格から中身へ同じ行が引き継がれたときも、ここで必ず見える状態にする。
+            .onChange(of: redaction.isEmpty) { _, _ in reveal() }
+    }
+
+    private func reveal() {
+        guard redaction.isEmpty, !visible else { return }
+        if model.appearedRows.contains(id) {
+            visible = true
+            return
+        }
+        model.appearedRows.insert(id)
+        let delay = index < 6 ? Double(index) * Motion.stagger : 0
+        withAnimation(reduced ? Motion.rowFade : Motion.quiet.delay(delay)) {
+            visible = true
+        }
     }
 }
 

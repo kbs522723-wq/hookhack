@@ -63,9 +63,9 @@ struct RitualScreen: View {
                 runID = run.id
                 model.settings.presentedRitualID = run.id
                 if run.results.isEmpty {
-                    handoff = try await db.previousHandoff(for: planID, before: run.startedAt, file: model.settings.storeURL())
+                    handoff = try await db.previousHandoff(for: planID, before: run.startedAt)
                 }
-                await model.reload()
+                await model.reload(openingRitual: run.id)
             }
             try Task.checkCancellation()
             loaded = true

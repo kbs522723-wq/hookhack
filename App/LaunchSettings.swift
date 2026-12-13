@@ -14,7 +14,7 @@ nonisolated struct LaunchSettings: Sendable {
     /// 地の明暗を止める。画面のテストが、終わらない動きを待ち続けないようにする。
     let stillBackdrop: Bool
     let capture: String?
-    let group: String?
+    let pendingRoute: PendingRoute.Kind?
     private let seedSession: UUID
 
     init(arguments: [String] = ProcessInfo.processInfo.arguments) {
@@ -37,7 +37,7 @@ nonisolated struct LaunchSettings: Sendable {
         stillBackdrop = arguments.contains("-stillBackdrop")
         // 骨格を操作せず、撮影対象の画面へ直接入る。
         capture = seed != nil && hold ? value("-captureScreen") : nil
-        group = Bundle.main.object(forInfoDictionaryKey: "HookHackAppGroup") as? String
+        pendingRoute = seed == .sample ? value("-pendingRoute").flatMap(PendingRoute.Kind.init(rawValue:)) : nil
     }
 
     var now: Date { fixedDate ?? Date() }
@@ -51,19 +51,12 @@ nonisolated struct LaunchSettings: Sendable {
         seed == nil ? "presentedRitualID" : "seedPresentedRitualID"
     }
 
-    func storeURL() throws -> URL {
-        let manager = FileManager.default
-        if seed != nil {
-            return manager.temporaryDirectory.appendingPathComponent("HookHack-seed-\(seedSession).sqlite")
-        }
-        let shared = group.flatMap { manager.containerURL(forSecurityApplicationGroupIdentifier: $0) }
-        let directory = try shared ?? manager.url(for: .applicationSupportDirectory, in: .userDomainMask,
-                                                  appropriateFor: nil, create: true)
-        return directory.appendingPathComponent("HookHack.sqlite")
-    }
-
     func openStore() throws -> HookStore {
-        try HookStore(fileURL: storeURL(), calendar: calendar)
+        if seed != nil {
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("HookHack-seed-\(seedSession).sqlite")
+            return try HookStore(fileURL: url, calendar: calendar)
+        }
+        return try HookEnvironment.openStore(calendar: calendar)
     }
 }
 

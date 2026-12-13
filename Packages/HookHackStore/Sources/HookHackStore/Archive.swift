@@ -21,6 +21,7 @@ private struct StoreArchive: Codable {
     let signals: [Signal]
     let opportunities: [Opportunity]
     let runs: [RitualRun]
+    let elapsedByRun: [String: TimeInterval]?
     let reflections: [Reflection]
     let scratchNotes: [ScratchNote]
     let receipts: [CommandReceipt]
@@ -39,6 +40,11 @@ private struct StoreArchive: Codable {
         signals = try db.records(Signal.self, "ORDER BY id")
         opportunities = try db.records(Opportunity.self, "ORDER BY id")
         runs = try db.records(RitualRun.self, "ORDER BY id")
+        var clocks: [String: TimeInterval] = [:]
+        for row in try db.rows("SELECT id, results FROM ritual_run WHERE state IN ('running','paused')") {
+            clocks[try row.string("id")] = try row.json("results", as: StoredStepResults.self).elapsed
+        }
+        elapsedByRun = clocks.isEmpty ? nil : clocks
         reflections = try db.records(Reflection.self, "ORDER BY id")
         scratchNotes = try db.records(ScratchNote.self, "ORDER BY id")
         receipts = try db.records(CommandReceipt.self, "ORDER BY operation_id")
@@ -62,6 +68,10 @@ private struct StoreArchive: Codable {
                 }
                 previousDate = item.version.validFrom
             }
+        }
+        let timed = Set(archive.runs.filter { $0.currentStep?.seconds != nil }.map(\.id))
+        for (id, seconds) in archive.elapsedByRun ?? [:] {
+            guard timed.contains(id), seconds.isFinite, seconds >= 0 else { throw HookStoreError("経過時間が不正です") }
         }
         for run in archive.runs {
             guard let versions = history[run.planID], run.revision > 0, run.revision <= versions.count else {
@@ -95,7 +105,13 @@ private struct StoreArchive: Codable {
         for item in bindings { try db.insert(item) }
         for item in opportunities { try db.insert(item) }
         for item in signals { try db.insert(item) }
-        for item in runs { try db.insert(item) }
+        for item in runs {
+            try db.insert(item)
+            if let elapsed = elapsedByRun?[item.id] {
+                try db.execute("UPDATE ritual_run SET results = ? WHERE id = ?",
+                               [try .json(StoredStepResults(steps: item.results, elapsed: elapsed)), .text(item.id)])
+            }
+        }
         for item in reflections { try db.insert(item) }
         for item in scratchNotes { try db.insert(item) }
         for item in receipts { try db.insert(item) }

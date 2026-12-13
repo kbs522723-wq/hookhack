@@ -49,9 +49,40 @@ extension HookStore {
                 throw HookStoreError("儀式の開始時の手順や記録済みの進行は変更できません")
             }
             try run.validateProgress()
+            var elapsed: TimeInterval = 0
+            if run.currentStep?.seconds != nil, run.currentIndex == stored.currentIndex {
+                let fallback = max(0, stored.updatedAt.timeIntervalSince(stored.results.last?.recordedAt ?? stored.startedAt))
+                elapsed = try elapsedAtUpdate(for: stored.id) ?? fallback
+                if stored.state == .running { elapsed += max(0, run.updatedAt.timeIntervalSince(stored.updatedAt)) }
+            }
             try db.update(run, id: run.id)
+            if run.currentStep?.seconds != nil { try writeElapsed(elapsed, for: run) }
             return run
         }
+    }
+
+    public func previousHandoff(for planID: String, before date: Date) throws -> String? {
+        try db.records(RitualRun.self, """
+            WHERE plan_id = ? AND ended_at <= ? AND state IN ('finished', 'abandoned')
+            ORDER BY ended_at DESC, rowid DESC LIMIT 1
+            """, [.text(planID), .date(date)]).first?.handoffNote
+    }
+
+    public func saveCompletionRecord(_ row: Opportunity, replacing previous: Opportunity,
+                                     handoff: String, runID: String) throws {
+        try db.transaction(write: true) {
+            guard row.id == previous.id, row.planID == previous.planID,
+                  try required(Opportunity.self, id: row.id) == previous else {
+                throw HookStoreError("記録が更新されています。開き直してください。")
+            }
+            let changed = try db.execute("""
+                UPDATE ritual_run SET handoff_note = ?1 WHERE id = ?2 AND opportunity_id = ?3
+                AND plan_id = ?4 AND state = 'finished' AND (handoff_note IS NULL OR handoff_note = ?1)
+                """, [.text(handoff), .text(runID), .text(row.id), .text(row.planID)])
+            guard changed == 1 else { throw HookStoreError("終了した儀式の記録を更新できません") }
+            try db.update(row, id: row.id)
+        }
+        notifyChange()
     }
 
     @discardableResult

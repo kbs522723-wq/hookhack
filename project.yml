@@ -25,7 +25,7 @@ targets:
   HookHack:
     type: application
     platform: iOS
-    sources: [App]
+    sources: [App, Shared]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: "$(HOOKHACK_BUNDLE_ID)"
@@ -41,6 +41,7 @@ targets:
       properties:
         CFBundleDisplayName: フックハック
         HookHackAppGroup: "$(HOOKHACK_APP_GROUP)"
+        NSSupportsLiveActivities: true
         UIUserInterfaceStyle: Light
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
@@ -51,6 +52,33 @@ targets:
           UISceneConfigurations: {}
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
+    dependencies:
+      - package: HookHackCore
+      - package: HookHackStore
+      - target: HookHackWidgets
+        embed: true
+  HookHackWidgets:
+    type: app-extension
+    platform: iOS
+    sources: [Widgets, Shared, App/DesignSystem/Ink.swift]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: "$(HOOKHACK_BUNDLE_ID).widgets"
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+        TARGETED_DEVICE_FAMILY: "1"
+        SWIFT_VERSION: "6.0"
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) HOOK_WIDGET_EXTENSION"
+        CODE_SIGN_ENTITLEMENTS: App/HookHack.entitlements
+    info:
+      path: Generated/Widgets-Info.plist
+      properties:
+        CFBundleDisplayName: フックハック
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        HookHackAppGroup: "$(HOOKHACK_APP_GROUP)"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
     dependencies:
       - package: HookHackCore
       - package: HookHackStore

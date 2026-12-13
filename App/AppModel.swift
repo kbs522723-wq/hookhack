@@ -4,10 +4,12 @@ import notify
 import Observation
 import HookHackCore
 import HookHackStore
+import WidgetKit
 
 @MainActor @Observable
 final class AppModel {
     let settings: LaunchSettings
+    let activities = RitualActivities()
     private(set) var store: HookStore?
     private(set) var data: StoreSnapshot?
     private(set) var loadError: String?
@@ -32,6 +34,13 @@ final class AppModel {
                 let config = settings
                 db = try await Task.detached {
                     let fresh = try config.openStore()
+                    for run in try await fresh.ongoingRuns() where run.currentStep?.seconds != nil {
+                        let key = "ritual.clock.\(run.id).\(run.currentIndex).\(run.updatedAt.timeIntervalSinceReferenceDate).\(run.state.rawValue).\(run.shortened)"
+                        if let elapsed = UserDefaults.standard.object(forKey: key) as? Double {
+                            try await fresh.migrateElapsed(elapsed, for: run)
+                            UserDefaults.standard.removeObject(forKey: key)
+                        }
+                    }
                     if config.seed == .sample, try await fresh.plans().isEmpty {
                         try await fresh.seedSample(at: config.now, calendar: config.calendar)
                     }
@@ -39,6 +48,12 @@ final class AppModel {
                 }.value
                 try Task.checkCancellation()
                 store = db
+                if let route = settings.pendingRoute {
+                    let kind: PlanKind = route == .pause ? .replace : .ritual
+                    if let plan = try await db.plans(status: .active).first(where: { $0.kind == kind }) {
+                        try PendingRoute(route, planID: plan.id).save(in: HookPreferences.defaults(settings))
+                    }
+                }
             }
             let stream: AsyncStream<Void>
             if settings.seed == nil, let shared = Self.sharedChanges() {
@@ -67,17 +82,22 @@ final class AppModel {
         return stream
     }
 
-    func reload() async {
+    func reload(openingRitual runID: String? = nil) async {
         guard let store else { return }
         readNumber += 1
         let request = readNumber
         do {
             let result = try await store.screenSnapshot(at: now, calendar: settings.calendar)
-            guard request > lastAppliedRead, !Task.isCancelled else { return }
+            guard !Task.isCancelled else { return }
+            guard request > lastAppliedRead else {
+                if settings.seed == nil, let runID, let data { await activities.refresh(data, opening: runID) }
+                return
+            }
             lastAppliedRead = request
             data = result
             loadError = nil
             generation += 1
+            await refreshHooks(openingRitual: runID)
         } catch {
             if request > lastAppliedRead, !Task.isCancelled {
                 lastAppliedRead = request
@@ -93,6 +113,13 @@ final class AppModel {
         try await perform(store, now)
         await reload()
         return true
+    }
+
+    func refreshHooks(openingRitual runID: String? = nil) async {
+        guard settings.seed == nil, let store else { return }
+        WidgetCenter.shared.reloadAllTimelines()
+        if let data { await activities.refresh(data, opening: runID) }
+        await ReminderScheduler.shared.refresh(store)
     }
 
     func requestRetry() {

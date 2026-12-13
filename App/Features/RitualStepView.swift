@@ -33,7 +33,8 @@ struct RitualStepView: View {
                                 .skeletonInk().accessibilityIdentifier("ritual.step")
                                 .id(run.currentIndex).transition(stepTransition)
                             if let seconds = step.seconds {
-                                RitualCountdown(clock: StepClock(run), seconds: seconds, fixedDate: model.settings.fixedDate)
+                                RitualCountdown(clock: StepClock(run: run, stored: model.data?.elapsedByRun[run.id]),
+                                                seconds: seconds, fixedDate: model.settings.fixedDate)
                             }
                         } else if run.state == .finished {
                             Label("手順を終えました", systemImage: "checkmark").font(.title2.weight(.semibold))

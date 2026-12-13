@@ -10,6 +10,7 @@ nonisolated struct StoreSnapshot: Sendable {
     let candidates: [Opportunity]
     let recordVersions: [String: PlanContent]
     let ongoingRuns: [RitualRun]
+    let elapsedByRun: [String: TimeInterval]
 
     func plan(_ id: String) -> Plan? { plans.first { $0.id == id } }
 
@@ -28,20 +29,20 @@ extension HookStore {
     func screenSnapshot(at date: Date, calendar: Calendar) throws -> StoreSnapshot {
         let daily = try today(at: date)
         let all = try plans().filter { $0.status != .archived }
-        guard let week = WeekRange(containing: daily.day) else { throw CocoaError(.coderInvalidValue) }
-        let visible = daily.activePlans.filter { plan in
-            !plan.content.cue.kind.hasSchedule ||
-            Schedule.days(for: plan, in: week, calendar: calendar).contains(daily.day) ||
-            daily.opportunities.contains { $0.planID == plan.id }
-        }
+        let visible = daily.visiblePlans(calendar: calendar)
         let candidates = try pendingSignals(plans: all, today: daily.opportunities)
         let currentRevisions = Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0.revision) })
         var versions: [String: PlanContent] = [:]
         for item in daily.opportunities + candidates where currentRevisions[item.planID] != item.revision && versions[item.id] == nil {
             versions[item.id] = try planRevision(planID: item.planID, revision: item.revision)?.version.content
         }
+        var elapsed: [String: TimeInterval] = [:]
+        for run in daily.ongoingRuns where run.currentStep?.seconds != nil {
+            elapsed[run.id] = try elapsedAtUpdate(for: run.id)
+        }
         return StoreSnapshot(day: daily.day, plans: all, today: visible, records: daily.opportunities,
-                             candidates: candidates, recordVersions: versions, ongoingRuns: daily.ongoingRuns)
+                             candidates: candidates, recordVersions: versions, ongoingRuns: daily.ongoingRuns,
+                             elapsedByRun: elapsed)
     }
 
     private func pendingSignals(plans: [Plan], today: [Opportunity]) throws -> [Opportunity] {

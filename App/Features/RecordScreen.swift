@@ -230,7 +230,7 @@ private struct RecordForm: View {
                     if let completedRunID, let original, let next = handoff.nonempty {
                         row.updatedAt = now
                         try await db.saveCompletionRecord(row, replacing: original, handoff: next,
-                                                          runID: completedRunID, file: model.settings.storeURL())
+                                                          runID: completedRunID)
                     } else {
                         try await db.saveOpportunity(row, replacing: original, at: now, operationID: UUID().uuidString)
                     }

@@ -131,6 +131,7 @@ struct PauseScreen: View {
                                                       localDay: day, origin: scheduled ? .scheduled : .manual,
                                                       occurredAt: now, unit: plan.content.unit)
                     choice.apply(to: &row, at: now)
+                    if pending != nil { row.prompted = true }
                     if let relief { row.reliefTag = relief }
                     try await db.saveOpportunity(row, replacing: previous, at: now, operationID: UUID().uuidString)
                 }
