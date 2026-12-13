@@ -9,6 +9,14 @@ final class RitualActivities {
     private var starts = Set<String>()
     private var task: Task<Void, Never>?
 
+    /// Live Activity へ渡す1件ぶんの更新。actor をまたいで渡せる値だけを持つ。
+    private struct Update: Sendable {
+        let runID: String
+        let planName: String
+        let state: RitualAttributes.ContentState
+        let mayStart: Bool
+    }
+
     func refresh(_ snapshot: StoreSnapshot, opening runID: String? = nil) async {
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
         pending = snapshot
@@ -24,10 +32,8 @@ final class RitualActivities {
             let requested = starts
             pending = nil
             starts.removeAll()
-            let live = Activity<RitualAttributes>.activities
-            for activity in live where !snapshot.ongoingRuns.contains(where: { $0.id == activity.attributes.runID }) {
-                await activity.end(nil, dismissalPolicy: .immediate)
-            }
+            let showName = HookEnvironment.defaults.bool(forKey: HookEnvironment.lockTitleKey)
+            var updates: [Update] = []
             for run in snapshot.ongoingRuns {
                 guard let plan = snapshot.plan(run.planID), let step = run.currentStep else { continue }
                 let remaining = run.steps.dropFirst(run.currentIndex).filter { !run.shortened || $0.essential }.count
@@ -38,19 +44,33 @@ final class RitualActivities {
                     total: run.results.count + remaining,
                     endsAt: run.state == .running ? seconds.map { run.updatedAt.addingTimeInterval($0) } : nil,
                     pausedSeconds: run.state == .paused ? pausedSeconds : nil,
-                    paused: run.state == .paused, showName: HookEnvironment.defaults.bool(forKey: HookEnvironment.lockTitleKey))
-                let content = ActivityContent(state: state, staleDate: nil)
-                if let activity = live.first(where: { $0.attributes.runID == run.id }) {
-                    if activity.content.state != state { await activity.update(content) }
-                } else if requested.contains(run.id) {
-                    do {
-                        _ = try Activity.request(attributes: RitualAttributes(runID: run.id, planName: plan.content.title),
-                                                 content: content, pushType: nil)
-                    } catch {
-                        Logger(subsystem: "HookHack", category: "Ritual").error("Live Activity を開始できませんでした: \(error.localizedDescription, privacy: .private)")
+                    paused: run.state == .paused, showName: showName)
+                updates.append(Update(runID: run.id, planName: plan.content.title, state: state,
+                                      mayStart: requested.contains(run.id)))
+            }
+            let keep = Set(snapshot.ongoingRuns.map(\.id))
+            let batch = updates
+            // Activity は actor をまたいで渡せない。MainActor の外で取り出し、その場で使い切る。
+            await Task.detached {
+                for activity in Activity<RitualAttributes>.activities where !keep.contains(activity.attributes.runID) {
+                    await activity.end(nil, dismissalPolicy: .immediate)
+                }
+                for item in batch {
+                    let content = ActivityContent(state: item.state, staleDate: nil)
+                    if let activity = Activity<RitualAttributes>.activities.first(where: { $0.attributes.runID == item.runID }) {
+                        if activity.content.state != item.state { await activity.update(content) }
+                    } else if item.mayStart {
+                        do {
+                            _ = try Activity.request(
+                                attributes: RitualAttributes(runID: item.runID, planName: item.planName),
+                                content: content, pushType: nil)
+                        } catch {
+                            Logger(subsystem: "HookHack", category: "Ritual")
+                                .error("Live Activity を開始できませんでした: \(error.localizedDescription, privacy: .private)")
+                        }
                     }
                 }
-            }
+            }.value
         }
         task = nil
     }
