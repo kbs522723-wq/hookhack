@@ -9,29 +9,48 @@ extension EnvironmentValues {
 private struct SkeletonInk: ViewModifier {
     @Environment(\.skeletonPhase) private var phase
     func body(content: Content) -> some View {
-        if let phase {
+        if phase != nil {
+            // 骨格は、要素の枠をそのまま角丸の面で覆う。動かない。光の帯は画面全体に1枚だけ重ねる。
             content.hidden().overlay {
-                GeometryReader { proxy in
-                    // 全部品で同じ対角線を使う。各部品の左端から始め直さない。
-                    let bounds = proxy.frame(in: .global)
-                    let range = proxy.frame(in: .named("skeletonPage"))
-                    let span = max(1, proxy.bounds(of: .named("skeletonPage"))?.size.width ?? bounds.width)
-                    let position = CGFloat(phase) * (span * 2.6) - span * 0.5 - range.minX - range.minY * 0.3
-                    // 骨格は、要素の枠をそのまま角丸の面で覆う。要素ごとに描き直す処理を持たない。
-                    ZStack(alignment: .leading) {
-                        Ink.mutedSurface
-                        LinearGradient(colors: [.clear, Ink.paper, .clear], startPoint: .topLeading,
-                                       endPoint: .bottomTrailing)
-                            .frame(width: span * 0.45)
-                            .offset(x: position)
-                    }
-                    .frame(width: proxy.size.width, height: proxy.size.height, alignment: .leading)
+                Ink.mutedSurface
                     .clipShape(.rect(cornerRadius: Radius.choice))
-                }
-                .allowsHitTesting(false)
+                    .allowsHitTesting(false)
             }
         } else {
             content
+        }
+    }
+}
+
+/// 骨格の上を左上から右下へ流れる光の帯。
+/// 白い面の上では見えず、骨格の上を通るときだけ明るく見える。
+/// 位置は1つの繰り返しアニメーションで動かし、画面を毎コマ作り直さない。
+private struct SkeletonBand: View {
+    let fixedPhase: Double?
+    let reduced: Bool
+    @State private var moving = false
+
+    var body: some View {
+        GeometryReader { proxy in
+            let width = proxy.size.width
+            let start = -width * 0.6
+            let end = width * 1.15
+            let x = fixedPhase.map { start + (end - start) * CGFloat($0) } ?? (moving ? end : start)
+            LinearGradient(colors: [Ink.paper.opacity(0), Ink.paper.opacity(0.8), Ink.paper.opacity(0)],
+                           startPoint: .topLeading, endPoint: .bottomTrailing)
+                .frame(width: width * 0.45)
+                .offset(x: x)
+                .frame(width: width, height: proxy.size.height, alignment: .leading)
+                .clipped()
+        }
+        .opacity(reduced ? 0 : 1)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .onAppear {
+            guard fixedPhase == nil, !reduced else { return }
+            withAnimation(.linear(duration: Motion.shimmer).repeatForever(autoreverses: false)) {
+                moving = true
+            }
         }
     }
 }
@@ -60,17 +79,13 @@ struct ScreenState<Content: View, Placeholder: View, Empty: View>: View {
         ZStack {
             Backdrop()
             if showSkeleton {
-                let fixed = model.settings.phase
-                TimelineView(.animation(minimumInterval: 1 / 30, paused: reduced || fixed != nil)) { tick in
-                    let t = tick.date.timeIntervalSinceReferenceDate / Motion.shimmer
-                    placeholder()
-                        .redacted(reason: .placeholder)
-                        .foregroundStyle(Ink.mutedSurface)
-                        .tint(Ink.mutedSurface)
-                        .environment(\.skeletonPhase, fixed ?? (reduced ? 0 : t - floor(t)))
-                        .coordinateSpace(name: "skeletonPage")
-                }
-                .allowsHitTesting(false)
+                placeholder()
+                    .redacted(reason: .placeholder)
+                    .foregroundStyle(Ink.mutedSurface)
+                    .tint(Ink.mutedSurface)
+                    .environment(\.skeletonPhase, 0)
+                    .overlay { SkeletonBand(fixedPhase: model.settings.phase, reduced: reduced) }
+                    .allowsHitTesting(false)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("読み込み中")
                 .accessibilityIdentifier("skeleton.\(key)")
