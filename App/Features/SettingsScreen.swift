@@ -63,7 +63,8 @@ struct SettingsScreen: View {
                 }
                 Text("新しい計画の通知").font(.headline).skeletonInk()
                     .accessibilityAddTraits(.isHeader)
-                Picker("新しい計画の通知", selection: Binding(get: { reminder }, set: choose)) {
+                // set へメソッドをそのまま渡すと、Swift 6.3（Xcode 26 系）のコンパイラが異常終了する。クロージャで包む。
+                Picker("新しい計画の通知", selection: Binding(get: { reminder }, set: { choose($0) })) {
                     Text("オフ").tag(ReminderMode.off.rawValue)
                     Text("毎回").tag(ReminderMode.every.rawValue)
                     Text("間引く").tag(ReminderMode.thinned.rawValue)

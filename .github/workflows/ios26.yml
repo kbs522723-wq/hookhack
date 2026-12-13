@@ -4,6 +4,12 @@ name: iOS 26
 # iOS 26 のシミュレータを取り込むので時間がかかる。push のたびには回さない。
 on:
   workflow_dispatch:
+    inputs:
+      xcode:
+        description: "auto は Xcode 27.2 があればそれでビルドする。default はランナーの既定の Xcode（26 系）でビルドする。"
+        type: choice
+        options: [auto, default]
+        default: auto
 
 permissions:
   contents: read
@@ -20,18 +26,26 @@ jobs:
   ios26:
     name: iOS 26 (Simulator)
     # xcode-27 のランナーへ iOS 26.5 のシミュレータを取り込む方法は、初回の起動が2回とも途中で落ちた。
-    # iOS 26 のシミュレータが最初から入っている macos-26（Xcode 26 系）で、ビルドから行う。
+    # iOS 26 のシミュレータが最初から入っている macos-26 で、ビルドから行う。
     runs-on: macos-26
     timeout-minutes: 120
     env:
       PICK_IOS_MAJOR: "26"
+      XCODE_CHOICE: ${{ inputs.xcode }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Xcode とシミュレータを記録する
+      - name: Xcode を選び、環境を記録する
         run: |
           mkdir -p build/artifacts build/logs
+          # 製品と同じ Xcode 27.2 がこのランナーにあれば、それでビルドして iOS 26 で動かす。
+          # 無ければ既定の Xcode（26 系）でビルドする。
+          if [ "$XCODE_CHOICE" != "default" ] && [ -d /Applications/Xcode_27.2.app ]; then
+            export DEVELOPER_DIR=/Applications/Xcode_27.2.app/Contents/Developer
+            echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
+          fi
           {
+            ls -d /Applications/Xcode*.app
             xcodebuild -version
             swift --version
             xcrun simctl list runtimes
