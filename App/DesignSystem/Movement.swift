@@ -4,6 +4,7 @@ private struct RowAppearance: ViewModifier {
     @Environment(AppModel.self) private var model
     @Environment(\.hookReduceMotion) private var reduced
     @Environment(\.redactionReasons) private var redaction
+    @Environment(\.rowsRevealed) private var revealed
     let id: String
     let index: Int
     @State private var visible = false
@@ -22,10 +23,12 @@ private struct RowAppearance: ViewModifier {
             .onAppear { reveal() }
             // 骨格から中身へ同じ行が引き継がれたときも、ここで必ず見える状態にする。
             .onChange(of: redaction.isEmpty) { _, _ in reveal() }
+            // 骨格の下で先に組み立てられた行は、骨格が薄れ始める合図で入場する。
+            .onChange(of: revealed) { _, _ in reveal() }
     }
 
     private func reveal() {
-        guard redaction.isEmpty, !visible else { return }
+        guard redaction.isEmpty, revealed, !visible else { return }
         if model.appearedRows.contains(id) {
             visible = true
             return

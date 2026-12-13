@@ -4,6 +4,8 @@ import HookHackCore
 
 extension EnvironmentValues {
     @Entry var skeletonPhase: Double? = nil
+    /// 行の入場を始めてよいか。骨格の下で組み立てている間は false。
+    @Entry var rowsRevealed: Bool = true
 }
 
 private struct SkeletonInk: ViewModifier {
@@ -76,8 +78,34 @@ struct ScreenState<Content: View, Placeholder: View, Empty: View>: View {
         let problem = model.loadError ?? failure
         let loaded = model.data != nil && ready || problem != nil
         let showSkeleton = model.settings.hold || !model.presented.contains(key) || !loaded
+        let revealed = !showSkeleton
         ZStack {
             Backdrop()
+            // 中身は、読み込めた時点で骨格の下に組み立てておく（見えない状態）。
+            // 骨格を消してから組み立て始めると、その間が空白になる。
+            if loaded, !model.settings.hold {
+                Group {
+                    if let problem {
+                        PageColumn {
+                            EmptyMessage(title: "読み込めませんでした", symbol: "exclamationmark.triangle")
+                            Text(problem).font(.footnote)
+                            Button("読み直す") {
+                                if model.loadError != nil { model.requestRetry() } else { retry?() }
+                            }
+                            .buttonStyle(HookButton()).accessibilityIdentifier("error.retry")
+                        }
+                    } else if empty {
+                        emptyView()
+                    } else {
+                        content()
+                    }
+                }
+                .environment(\.rowsRevealed, revealed)
+                .opacity(revealed ? 1 : 0)
+                .allowsHitTesting(revealed)
+                .accessibilityHidden(!revealed)
+                .zIndex(1)
+            }
             if showSkeleton {
                 placeholder()
                     .redacted(reason: .placeholder)
@@ -94,25 +122,9 @@ struct ScreenState<Content: View, Placeholder: View, Empty: View>: View {
                         UIAccessibility.post(notification: .announcement, argument: "読み込み中")
                     }
                 }
-                // 骨格は中身の下に残し、中身の行が出そろってから薄れる。先に消すと一瞬の空白ができる。
-                .zIndex(0)
-                .transition(.asymmetric(
-                    insertion: .identity,
-                    removal: .opacity.animation((reduced ? Motion.shortReveal : Motion.reveal).delay(reduced ? 0 : 0.3))
-                ))
-            } else if let problem {
-                PageColumn {
-                    EmptyMessage(title: "読み込めませんでした", symbol: "exclamationmark.triangle")
-                    Text(problem).font(.footnote)
-                    Button("読み直す") {
-                        if model.loadError != nil { model.requestRetry() } else { retry?() }
-                    }
-                    .buttonStyle(HookButton()).accessibilityIdentifier("error.retry")
-                }
-            } else if empty {
-                emptyView().zIndex(1).transition(.opacity)
-            } else {
-                content().zIndex(1).transition(.opacity)
+                // 骨格は中身の上に重ねてあり、中身が現れるのと同時に薄れる。
+                .zIndex(2)
+                .transition(.asymmetric(insertion: .identity, removal: .opacity))
             }
         }
         .task(id: loaded) {
