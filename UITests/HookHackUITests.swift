@@ -257,9 +257,19 @@ class HookHackUITestCase: XCTestCase {
     func element(_ id: String, in app: XCUIApplication,
                          file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
         let item = app.descendants(matching: .any).matching(identifier: id).firstMatch
+        // iOS 26 では、シートを閉じたあとなどにタブバーのボタンから識別子が外れることがある。
+        // 画面の表示と名前は正しいので、そのときは名前で探す。
+        if let label = Self.tabLabels[id] {
+            if item.waitForExistence(timeout: 5) { return item }
+            let named = app.tabBars.buttons[label]
+            XCTAssertTrue(named.waitForExistence(timeout: 25), id, file: file, line: line)
+            return named
+        }
         XCTAssertTrue(item.waitForExistence(timeout: 30), id, file: file, line: line)
         return item
     }
+
+    private static let tabLabels = ["tab.today": "今日", "tab.plans": "計画", "tab.review": "ふりかえり"]
 
     @MainActor
     fileprivate func first(_ app: XCUIApplication, prefix: String,
