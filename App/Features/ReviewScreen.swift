@@ -57,8 +57,7 @@ struct ReviewScreen: View {
                 let days = Schedule.days(for: plan, in: week, calendar: model.settings.calendar)
                 let metrics = WeeklyMetrics.calculate(for: plan, in: week, scheduledDays: days,
                                                       opportunities: sample?.opportunities ?? [])
-                return ReviewWeek(range: week, metrics: metrics, scheduled: metrics.scheduled,
-                                  amounts: [:], reflection: nil)
+                return ReviewWeek(range: week, metrics: metrics, reflection: nil)
             }
             return PlanReview(plan: plan, weeks: weeks)
         }

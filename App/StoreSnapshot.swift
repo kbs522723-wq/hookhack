@@ -21,7 +21,7 @@ nonisolated struct StoreSnapshot: Sendable {
     }
 
     func scheduled(for plan: Plan) -> Opportunity? {
-        records.first { $0.planID == plan.id && $0.origin == .scheduled }
+        latest(for: plan) ?? records.first { $0.planID == plan.id && $0.origin == .scheduled }
     }
 }
 
@@ -64,13 +64,8 @@ extension HookStore {
 
     func weekMetrics(for plan: Plan, day: LocalDay) throws -> WeeklyMetrics {
         guard let week = WeekRange(containing: day) else { throw CocoaError(.coderInvalidValue) }
-        let history = try revisionsByDay(planID: plan.id, in: week)
-        let scheduled = Schedule.days(in: week) { day in
-            guard let entry = history[day], entry.status == .active else { return nil }
-            return entry.version.content
-        }
-        return try WeeklyMetrics.calculate(for: plan, in: week, scheduledDays: scheduled,
-                                           opportunities: opportunities(in: week.start...week.end, planID: plan.id))
+        let rows = try opportunities(in: week.start...week.end, planID: plan.id)
+        return try metrics(for: plan, in: week, records: recordsWithUnits(rows, plan: plan))
     }
 
     func seedSample(at date: Date, calendar: Calendar) throws {

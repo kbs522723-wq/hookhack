@@ -9,9 +9,10 @@ struct RecordOpportunityIntent: AppIntent {
     nonisolated static let title: LocalizedStringResource = "機会を記録"
     nonisolated init() {}
     @Parameter(title: "計画") var plan: HookPlanEntity
+    @Parameter(title: "操作ID") var operationID: String?
 
     func perform() async throws -> some IntentResult {
-        try await HookActions.signal(plan.id, source: .shortcut)
+        try await HookActions.signal(plan.id, source: .shortcut, operationID: operationID ?? UUID().uuidString)
         return .result()
     }
 }
@@ -20,32 +21,20 @@ struct RecordStartedIntent: AppIntent {
     nonisolated static let title: LocalizedStringResource = "始めたと記録"
     @Parameter(title: "計画") var plan: HookPlanEntity
     @Parameter(title: "量") var amount: Double?
+    @Parameter(title: "操作ID") var operationID: String?
 
     nonisolated init() {}
-    init(plan: HookPlanEntity) { self.plan = plan }
+    init(plan: HookPlanEntity, operationID: String? = nil) {
+        self.plan = plan
+        self.operationID = operationID
+    }
 
     func perform() async throws -> some IntentResult {
         if let amount, !amount.isFinite || amount < 0 { throw HookActionError.invalidAmount }
         let db = try await HookActions.store(for: plan.id)
-        try await db.confirmHookStart(planID: plan.id, amount: amount, at: .now, operationID: UUID().uuidString)
+        try await db.confirmStart(planID: plan.id, at: .now, amount: amount, operationID: operationID ?? UUID().uuidString)
         await HookActions.didRecord(in: db)
         return .result()
-    }
-}
-
-private extension HookStore {
-    func confirmHookStart(planID: String, amount: Double?, at date: Date, operationID: String) throws {
-        let day = try today(at: date)
-        if let pending = day.opportunities.last(where: { $0.planID == planID && $0.origin == .signal && $0.outcome == .unknown }) {
-            var row = pending
-            row.outcome = .started
-            row.startedAt = date
-            row.prompted = true
-            row.amount = amount ?? row.amount
-            try saveOpportunity(row, replacing: pending, at: date, operationID: operationID)
-        } else {
-            try recordStarted(planID: planID, at: date, amount: amount, operationID: operationID)
-        }
     }
 }
 
@@ -54,9 +43,10 @@ struct PauseHookIntent: AppIntent {
     nonisolated static let supportedModes: IntentModes = .foreground(.deferred)
     nonisolated init() {}
     @Parameter(title: "置き換えの計画", optionsProvider: ReplacementOptions()) var plan: HookPlanEntity
+    @Parameter(title: "操作ID") var operationID: String?
 
     func perform() async throws -> some IntentResult {
-        try await HookActions.signal(plan.id, source: .shortcut, route: .pause)
+        try await HookActions.signal(plan.id, source: .shortcut, route: .pause, operationID: operationID ?? UUID().uuidString)
         return .result()
     }
 }
@@ -66,9 +56,10 @@ struct StartRitualIntent: AppIntent {
     nonisolated static let supportedModes: IntentModes = .foreground(.deferred)
     nonisolated init() {}
     @Parameter(title: "儀式の計画", optionsProvider: RitualOptions()) var plan: HookPlanEntity
+    @Parameter(title: "操作ID") var operationID: String?
 
     func perform() async throws -> some IntentResult {
-        try await HookActions.signal(plan.id, source: .shortcut, route: .ritual)
+        try await HookActions.signal(plan.id, source: .shortcut, route: .ritual, operationID: operationID ?? UUID().uuidString)
         return .result()
     }
 }
@@ -77,6 +68,7 @@ struct TestConnectionIntent: AppIntent {
     nonisolated static let title: LocalizedStringResource = "接続を試す"
     nonisolated init() {}
     @Parameter(title: "計画") var plan: HookPlanEntity
+    @Parameter(title: "操作ID") var operationID: String?
 
     func perform() async throws -> some IntentResult {
         let db = try await HookActions.store(for: plan.id)
@@ -90,7 +82,7 @@ struct TestConnectionIntent: AppIntent {
             guard let index = options.firstIndex(of: selected) else { throw HookActionError.unavailable }
             bindingID = bindings[index].id
         }
-        try await HookActions.test(db, planID: plan.id, bindingID: bindingID)
+        try await HookActions.test(db, planID: plan.id, bindingID: bindingID, operationID: operationID ?? UUID().uuidString)
         return .result()
     }
 }

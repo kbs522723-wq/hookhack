@@ -5,21 +5,10 @@ extension HookStore {
     @discardableResult
     public func startRitual(planID: String, opportunityID: String? = nil, prompted: Bool = false,
                             at date: Date, operationID: String) throws -> RitualRun {
-        try command("startRitual", operationID: operationID, at: date) {
-            let plan = try required(Plan.self, id: planID)
-            let item: Opportunity
-            if let opportunityID {
-                var existing = try required(Opportunity.self, id: opportunityID)
-                guard existing.planID == planID else { throw HookStoreError("別の計画の機会です") }
-                existing.outcome = .started
-                existing.startedAt = existing.startedAt ?? date
-                existing.updatedAt = date
-                if prompted { existing.prompted = true }
-                try db.update(existing, id: existing.id)
-                item = existing
-            } else {
-                item = try startOpportunity(plan: plan, at: date, prompted: prompted)
-            }
+        try activePlanCommand("startRitual", planID: planID, operationID: operationID, at: date) { plan in
+            let preferred = try opportunityID.map { try required(Opportunity.self, id: $0) }
+            if let preferred, preferred.planID != planID { throw HookStoreError("別の計画の機会です") }
+            let item = try startOpportunity(plan: plan, at: date, preferred: preferred, prompted: prompted)
             guard let run = RitualRun.start(id: UUID().uuidString, plan: plan, opportunityID: item.id, at: date) else {
                 throw HookStoreError("開始できる儀式の手順がありません")
             }

@@ -5,10 +5,18 @@ extension SQLiteConnection {
         try transaction(write: true) {
             let version = try rows("PRAGMA user_version").first?.int("user_version")
             switch version {
-            case 1: return
+            case 2: return
             case 0:
                 for statement in Self.versionOne { try execute(statement) }
-                try execute("PRAGMA user_version = 1")
+                fallthrough
+            case 1:
+                try execute("""
+                    CREATE TABLE reminder_deferral (
+                        plan_id TEXT NOT NULL REFERENCES plan(id) ON DELETE CASCADE,
+                        local_day TEXT NOT NULL, fire_at REAL NOT NULL, PRIMARY KEY(plan_id, local_day)
+                    ) STRICT
+                    """)
+                try execute("PRAGMA user_version = 2")
             default: throw HookStoreError("SQLite: 未対応の保存形式です (\(String(describing: version)))")
             }
         }

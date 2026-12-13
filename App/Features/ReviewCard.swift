@@ -92,10 +92,14 @@ struct ReviewCard: View {
     private var amount: String {
         var sums: [String: Double] = [:]
         for week in weeks {
-            for (unit, value) in week.amounts { sums[unit, default: 0] += value }
+            for group in week.metrics.amountsByUnit.values { sums[group.unit, default: 0] += group.total }
         }
-        return sums.isEmpty ? "記録なし" : sums.sorted { $0.key < $1.key }
-            .map { "\($0.value.formatted())\($0.key)" }.joined(separator: "、")
+        guard !sums.isEmpty else { return "記録なし" }
+        let unit = plan.content.unit ?? ""
+        let primary = sums.removeValue(forKey: unit).map { "\($0.formatted())\(unit)" }
+        let others = sums.sorted { $0.key < $1.key }.map { "\($0.value.formatted())\($0.key)" }.joined(separator: "、")
+        guard let primary else { return others }
+        return others.isEmpty ? primary : "\(primary)（ほかに \(others)）"
     }
 
     private func count(_ label: String, _ key: KeyPath<WeeklyMetrics, Int>, _ id: String) -> some View {

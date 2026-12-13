@@ -6,14 +6,21 @@ public struct ReplacementCounts: Equatable, Sendable {
     public fileprivate(set) var both = 0
 }
 
+public struct UnitAmount: Equatable, Sendable {
+    public let unit: String
+    public fileprivate(set) var total: Double = 0
+    public fileprivate(set) var count = 0
+}
+
 public struct WeeklyMetrics: Equatable, Sendable {
     public private(set) var scheduled: Int?
     public var opportunities: Int { started + skipped }
     public private(set) var started = 0
     public private(set) var skipped = 0
     public private(set) var unknown = 0
-    public private(set) var amountTotal: Double?
-    public private(set) var amountCount = 0
+    public private(set) var amountsByUnit: [String: UnitAmount] = [:]
+    public var amountTotal: Double? { amountsByUnit.count == 1 ? amountsByUnit.values.first?.total : nil }
+    public var amountCount: Int { amountsByUnit.values.reduce(0) { $0 + $1.count } }
     public private(set) var unpromptedStarts = 0
     public private(set) var returned = 0
     public private(set) var didNotReturn = 0
@@ -23,10 +30,10 @@ public struct WeeklyMetrics: Equatable, Sendable {
 
     // 翌週以降も渡す。見送りとの組は、その見送りの週に帰属する。
     public static func calculate(for plan: Plan, in week: WeekRange, scheduledDays: [LocalDay],
-                                 opportunities: [Opportunity]) -> Self {
+                                 hadScheduledContent: Bool = false, opportunities: [Opportunity]) -> Self {
         let scheduled = Set(scheduledDays.filter(week.contains))
         var result = Self()
-        if plan.content.cue.kind.hasSchedule || !scheduled.isEmpty {
+        if hadScheduledContent || !scheduled.isEmpty {
             result.scheduled = scheduled.count
         }
         if plan.kind == .replace { result.replacement = ReplacementCounts() }
@@ -63,8 +70,11 @@ public struct WeeklyMetrics: Equatable, Sendable {
         }
 
         if let amount = record.amount {
-            amountTotal = (amountTotal ?? 0) + amount
-            amountCount += 1
+            let unit = record.unit ?? ""
+            var group = amountsByUnit[unit] ?? UnitAmount(unit: unit)
+            group.total += amount
+            group.count += 1
+            amountsByUnit[unit] = group
         }
         if let automatic = record.automatic {
             automaticity[automatic, default: 0] += 1

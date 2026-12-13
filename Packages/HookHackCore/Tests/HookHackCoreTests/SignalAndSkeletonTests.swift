@@ -14,7 +14,7 @@ import HookHackCore
         let signal = Signal(id: "s", planID: "p", source: .shortcut,
                             receivedAt: f.monday.addingTimeInterval(Double(seconds)),
                             isTest: isTest, operationID: "operation")
-        return SignalDecision.resolve(signal, among: records)
+        return SignalDecision.resolve(signal, among: records, on: f.week.start)
     }
     #expect(decision(seconds: 599) == .merge(opportunityID: "candidate"))
     #expect(decision(seconds: 600) == .merge(opportunityID: "candidate"))

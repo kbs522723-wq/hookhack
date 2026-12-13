@@ -12,8 +12,7 @@ nonisolated enum ReviewPeriod: String, CaseIterable {
 nonisolated struct ReviewWeek: Sendable {
     let range: WeekRange
     let metrics: WeeklyMetrics
-    let scheduled: Int?
-    let amounts: [String: Double]
+    var scheduled: Int? { metrics.scheduled }
     let reflection: Reflection?
 }
 
@@ -45,6 +44,31 @@ nonisolated struct PlanReview: Sendable {
 }
 
 extension HookStore {
+    func recordsWithUnits(_ records: [Opportunity], plan: Plan) throws -> [Opportunity] {
+        var units = [plan.revision: plan.content.unit ?? ""]
+        return try records.map { record in
+            guard record.amount != nil, record.unit == nil else { return record }
+            if units[record.revision] == nil {
+                units[record.revision] = try planRevision(planID: plan.id, revision: record.revision)?.version.content.unit ?? ""
+            }
+            var copy = record
+            copy.unit = units[record.revision]
+            return copy
+        }
+    }
+
+    func metrics(for plan: Plan, in week: WeekRange, records: [Opportunity]) throws -> WeeklyMetrics {
+        let history = try revisionsByDay(planID: plan.id, in: week)
+        let days = Schedule.days(in: week) { history[$0]?.activeContent }
+        let scheduled = history.values.contains { $0.activeContent?.cue.kind.hasSchedule == true }
+        var historical = plan
+        if let content = week.days.reversed().compactMap({ history[$0]?.version.content }).first {
+            historical.content = content
+        }
+        return WeeklyMetrics.calculate(for: historical, in: week, scheduledDays: days,
+                                       hadScheduledContent: scheduled, opportunities: records)
+    }
+
     func reviews(at date: Date, calendar: Calendar) throws -> [PlanReview] {
         let weeks = try PlanReview.ranges(endingAt: date, calendar: calendar)
         guard let first = weeks.first, let lastDay = LocalDay("9999-12-31") else {
@@ -53,24 +77,10 @@ extension HookStore {
         // 見送りの次の確定記録は、表示期間が終わった後にあることもある。
         let rows = try Dictionary(grouping: opportunities(in: first.start...lastDay), by: \.planID)
         return try plans().filter { $0.status != .archived }.map { plan in
-            let records = rows[plan.id] ?? []
-            var units = [plan.revision: plan.content.unit ?? ""]
+            let records = try recordsWithUnits(rows[plan.id] ?? [], plan: plan)
             let summaries = try weeks.map { week in
-                let history = try revisionsByDay(planID: plan.id, in: week)
-                let days = Schedule.days(in: week) { history[$0]?.activeContent }
-                let scheduled = history.isEmpty ? plan.content.cue.kind.hasSchedule
-                    : history.values.contains { $0.version.content.cue.kind.hasSchedule }
-                let metrics = WeeklyMetrics.calculate(for: plan, in: week, scheduledDays: days, opportunities: records)
-                var amounts: [String: Double] = [:]
-                for record in records where week.contains(record.localDay) {
-                    guard let amount = record.amount else { continue }
-                    if record.unit == nil, units[record.revision] == nil {
-                        units[record.revision] = try planRevision(planID: plan.id, revision: record.revision)?.version.content.unit ?? ""
-                    }
-                    amounts[record.unit ?? units[record.revision] ?? "", default: 0] += amount
-                }
-                return try ReviewWeek(range: week, metrics: metrics, scheduled: scheduled ? days.count : nil,
-                                      amounts: amounts, reflection: reflection(planID: plan.id, weekStart: week.start))
+                let metrics = try self.metrics(for: plan, in: week, records: records)
+                return try ReviewWeek(range: week, metrics: metrics, reflection: reflection(planID: plan.id, weekStart: week.start))
             }
             return PlanReview(plan: plan, weeks: summaries)
         }

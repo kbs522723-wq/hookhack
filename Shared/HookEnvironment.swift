@@ -9,7 +9,7 @@ nonisolated enum HookEnvironment {
         group.flatMap { UserDefaults(suiteName: $0) } ?? .standard
     }
 
-    static func openStore(calendar: Calendar = .autoupdatingCurrent) throws -> HookStore {
+    static func storeDirectory() throws -> URL {
         let manager = FileManager.default
         let directory: URL
         if let group, let shared = manager.containerURL(forSecurityApplicationGroupIdentifier: group) {
@@ -22,7 +22,11 @@ nonisolated enum HookEnvironment {
                                         appropriateFor: nil, create: true)
             #endif
         }
-        return try HookStore(fileURL: directory.appendingPathComponent("HookHack.sqlite"), calendar: calendar)
+        return directory
+    }
+
+    static func openStore(calendar: Calendar = .autoupdatingCurrent) throws -> HookStore {
+        try HookStore(fileURL: storeDirectory().appendingPathComponent("HookHack.sqlite"), calendar: calendar)
     }
 }
 

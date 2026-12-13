@@ -231,6 +231,12 @@ private struct RecordForm: View {
                         row.updatedAt = now
                         try await db.saveCompletionRecord(row, replacing: original, handoff: next,
                                                           runID: completedRunID)
+                    } else if result == .started, !fromHistory, completedRunID == nil, row.localDay == day {
+                        try await db.confirmStart(planID: plan.id, at: now, prompted: prompted,
+                                                  usedMini: mini, usedFallback: fallback, replacing: original,
+                                                  operationID: UUID().uuidString,
+                                                  details: .entry(amount: quantity, unit: row.unit, automatic: automatic,
+                                                                  oldBehavior: oldBehavior, substitute: substitute, note: row.note))
                     } else {
                         try await db.saveOpportunity(row, replacing: original, at: now, operationID: UUID().uuidString)
                     }

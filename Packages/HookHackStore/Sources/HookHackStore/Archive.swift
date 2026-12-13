@@ -10,6 +10,7 @@ public struct ArchiveCounts: Equatable, Sendable {
     public let runs: Int
     public let reflections: Int
     public let scratchNotes: Int
+    public let deferrals: Int
     public let receipts: Int
 }
 
@@ -24,16 +25,18 @@ private struct StoreArchive: Codable {
     let elapsedByRun: [String: TimeInterval]?
     let reflections: [Reflection]
     let scratchNotes: [ScratchNote]
+    let deferrals: [ReminderDeferral]?
     let receipts: [CommandReceipt]
 
     var counts: ArchiveCounts {
         ArchiveCounts(plans: plans.count, revisions: revisions.count, bindings: bindings.count,
                       signals: signals.count, opportunities: opportunities.count, runs: runs.count,
-                      reflections: reflections.count, scratchNotes: scratchNotes.count, receipts: receipts.count)
+                      reflections: reflections.count, scratchNotes: scratchNotes.count, deferrals: deferrals?.count ?? 0, receipts: receipts.count)
     }
 
     init(snapshot db: SQLiteConnection) throws {
-        version = 1
+        version = 2
+        deferrals = try db.records(ReminderDeferral.self, "ORDER BY plan_id, local_day")
         plans = try db.records(Plan.self, "ORDER BY id")
         revisions = try db.records(StoredPlanRevision.self, "ORDER BY plan_id, revision")
         bindings = try db.records(HookBinding.self, "ORDER BY id")
@@ -52,7 +55,7 @@ private struct StoreArchive: Codable {
 
     static func read(_ data: Data) throws -> Self {
         let archive = try JSONDecoder().decode(Self.self, from: data)
-        guard archive.version == 1 else { throw HookStoreError("未対応の書き出し形式です (\(archive.version))") }
+        guard archive.version == 1 || (archive.version == 2 && archive.deferrals != nil) else { throw HookStoreError("未対応の書き出し形式です (\(archive.version))") }
         let history = Dictionary(grouping: archive.revisions, by: { $0.version.planID })
             .mapValues { $0.sorted { $0.version.revision < $1.version.revision } }
         for plan in archive.plans {
@@ -101,6 +104,7 @@ private struct StoreArchive: Codable {
 
     func insert(into db: SQLiteConnection) throws {
         for item in plans { try db.insert(item) }
+        for item in deferrals ?? [] { try db.insert(item) }
         for item in revisions { try db.insert(item) }
         for item in bindings { try db.insert(item) }
         for item in opportunities { try db.insert(item) }
@@ -126,7 +130,7 @@ private extension CommandReceipt {
         switch kind {
         case "createPlan", "editPlan", "setPlanStatus": _ = try decode(Plan.self)
         case "reorderPlans": _ = try decode([String].self)
-        case "deletePlan", "deleteOpportunity": _ = try decode(Bool.self)
+        case "deletePlan", "deleteOpportunity", "notificationResponse": _ = try decode(Bool.self)
         case "receiveSignal":
             let signal = try decode(Signal.self)
             guard signal.operationID == operationID else { throw HookStoreError("信号の操作 ID が一致しません") }

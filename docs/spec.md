@@ -56,13 +56,15 @@ OS に入っている SQLite を直接使う。ファイルは App Group の共�
 | `ritual_run` | `id`、`plan_id`、`revision`、`opportunity_id`、`state`（`running` / `paused` / `finished` / `abandoned`）、`steps`（開始時の手順の写し）、`results`、`current_index`、`shortened`、`handoff_note`、`started_at`、`updated_at`、`ended_at` |
 | `reflection` | `id`、`plan_id`、`week_start`、`srbai`（4つの数）、`change_note`、`created_at`。（`plan_id`, `week_start`）は一意 |
 | `scratch_note` | `id`、`text`、`run_id`、`created_at`、`resolved_at` |
+| `reminder_deferral` | 計画と通知日の組を主キーとし、「あとで」の発火時刻を保存する。発火後も使用履歴を残す |
 | `command_receipt` | `operation_id` 主キー、`kind`、`result`、`created_at` |
 
 守ること。
 
-- `routine` と `time` の計画では、`origin = scheduled` の機会は1日に1件まで（一意の部分索引で保証する）
+- `routine` と `time` では、その日の確定済みの機会を「始めた」で更新する。`event` と `urge` では、10秒以内の連打は同じ開始記録を返す
+- 既知の制約：時間帯を移した当日は、同じ日付の記録が1件にまとまることがある。履歴から訂正できる。
 - 同じ `operation_id` の操作が2回届いたら、2回目は1回目の結果を返すだけにする（ウィジェットの連打、再送）
-- 同じ計画に10分以内に届いた信号は、結果が `unknown` の直近の機会にまとめる。信号そのものは消さない
+- 同じ計画・同じ暦日に10分以内に届いた信号は、結果が `unknown` の直近の機会にまとめる。信号そのものは消さない
 - 試験信号（`is_test = 1`）は機会を作らず、集計にも入れない
 - 書き込みは短いトランザクションにし、失敗したら成功の表示も触覚も返さない
 - 書き出しは版番号つきの JSON。読み込みは件数を示して本人が確かめてから反映する
@@ -78,7 +80,7 @@ OS に入っている SQLite を直接使う。ファイルは App Group の共�
 | 始めた | `outcome = started` の件数 |
 | 見送り | `outcome = skipped` の件数 |
 | 結果不明 | `outcome = unknown` の件数 |
-| 実行量 | `amount` が入っている記録の合計。入っていない記録を 0 として足さない |
+| 実行量 | `amount` が入っている記録の合計と件数を、記録時の単位ごとに出す。入っていない記録を 0 として足さない |
 | 通知なしで始めた | 始めたうち `prompted = 0` の件数 |
 | 戻れた | 見送りの次に確かめた機会が「始めた」だった組の数。次の機会がまだ無い見送りは「保留」。週をまたいで拾う |
 | 元の行動（置き換え） | `old_behavior = yes` の件数。代わりの行動は `substitute = yes` の件数。両方起きた記録もそのまま数える |

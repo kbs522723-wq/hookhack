@@ -53,11 +53,16 @@ public enum SignalDecision: Equatable, Sendable {
     case merge(opportunityID: String)
     case create
 
-    public static func resolve(_ signal: Signal, among opportunities: [Opportunity]) -> Self {
+    public static func resolve(_ signal: Signal, among opportunities: [Opportunity], calendar: Calendar = .autoupdatingCurrent) -> Self {
+        guard let day = LocalDay(signal.receivedAt, calendar: calendar) else { return signal.isTest ? .testOnly : .create }
+        return resolve(signal, among: opportunities, on: day)
+    }
+
+    public static func resolve(_ signal: Signal, among opportunities: [Opportunity], on day: LocalDay) -> Self {
         guard !signal.isTest else { return .testOnly }
         let latest = opportunities.lazy.filter { candidate in
             let elapsed = signal.receivedAt.timeIntervalSince(candidate.occurredAt)
-            return candidate.planID == signal.planID && candidate.outcome == .unknown
+            return candidate.localDay == day && candidate.planID == signal.planID && candidate.outcome == .unknown
                 && (0...600).contains(elapsed)
         }.max { ($0.occurredAt, $0.id) < ($1.occurredAt, $1.id) }
         if let latest { return .merge(opportunityID: latest.id) }

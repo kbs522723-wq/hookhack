@@ -22,20 +22,21 @@ nonisolated enum HookActions {
     }
 
     static func test(_ db: HookStore, planID: String, source: HookSource = .shortcut,
-                     bindingID: String? = nil, at date: Date = .now) async throws {
+                     bindingID: String? = nil, at date: Date = .now, operationID: String = UUID().uuidString) async throws {
         try await db.receiveSignal(planID: planID, source: source, bindingID: bindingID,
-                                   at: date, isTest: true, operationID: UUID().uuidString)
+                                   at: date, isTest: true, operationID: operationID)
         WidgetCenter.shared.reloadAllTimelines()
     }
 
-    static func signal(_ id: String, source: HookSource, route: PendingRoute.Kind? = nil) async throws {
+    static func signal(_ id: String, source: HookSource, route: PendingRoute.Kind? = nil,
+                       operationID: String = UUID().uuidString) async throws {
         let kind: PlanKind? = switch route {
         case .pause: .replace
         case .ritual: .ritual
         default: nil
         }
         let db = try await store(for: id, kind: kind)
-        try await db.receiveSignal(planID: id, source: source, at: .now, operationID: UUID().uuidString)
+        try await db.receiveSignal(planID: id, source: source, at: .now, operationID: operationID)
         if let route { try PendingRoute(route, planID: id).save() }
         await didRecord(in: db)
     }

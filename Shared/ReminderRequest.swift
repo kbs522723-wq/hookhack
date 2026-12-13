@@ -36,10 +36,27 @@ nonisolated struct ReminderRequest: Sendable, Equatable {
         body = content.body
     }
 
-    static func pending() async -> [Self] {
+    nonisolated struct Pending: Sendable {
+        let identifier: String
+        let parsed: ReminderRequest?
+    }
+
+    static func legacyDeferrals(in pending: [Pending], at date: Date) -> [PlannedNotification] {
+        pending.compactMap(\.parsed).compactMap { request in
+            guard request.category == HookReminder.deferred, request.fire > date,
+                  request.identifier == "hook.later.\(request.day).\(request.planID)" else { return nil }
+            return PlannedNotification(planID: request.planID, day: request.day, date: request.fire, deferred: true)
+        }
+    }
+
+    static func pending() async -> [Pending] {
         await withCheckedContinuation { continuation in
             UNUserNotificationCenter.current().getPendingNotificationRequests { requests in
-                continuation.resume(returning: requests.compactMap(Self.init))
+                let managed = requests.filter {
+                    [HookReminder.category, HookReminder.deferred].contains($0.content.categoryIdentifier) ||
+                    $0.identifier.hasPrefix("hook.time.") || $0.identifier.hasPrefix("hook.later.")
+                }
+                continuation.resume(returning: managed.map { Pending(identifier: $0.identifier, parsed: Self($0)) })
             }
         }
     }

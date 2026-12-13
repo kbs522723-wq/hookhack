@@ -73,6 +73,7 @@ extension HookStore {
             if let expectedRevision, plan.revision != expectedRevision {
                 throw HookStoreError("計画が更新されています。読み直してください")
             }
+            guard plan.kind == content.kind else { throw HookStoreError("計画の種類は変更できません") }
             plan.content = content
             try revise(&plan, at: date)
             return plan

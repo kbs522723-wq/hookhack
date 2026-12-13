@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import HookHackCore
 import HookHackStore
@@ -36,11 +37,21 @@ actor ReminderScheduler {
     }
 
     private func reconcile(_ db: HookStore) async throws {
+        // The app and widget share one OS queue but have separate scheduler actors.
+        let path = try HookEnvironment.storeDirectory().appendingPathComponent("reminders.lock").path
+        let fd = Darwin.open(path, O_RDWR | O_CREAT | O_CLOEXEC, 0o600)
+        guard fd >= 0 else { throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno)) }
+        defer { _ = Darwin.close(fd) }
+        while Darwin.flock(fd, LOCK_EX | LOCK_NB) != 0 {
+            let code = errno
+            guard code == EWOULDBLOCK || code == EINTR else { throw NSError(domain: NSPOSIXErrorDomain, code: Int(code)) }
+            try await Task.sleep(for: .milliseconds(50))
+        }
         let center = UNUserNotificationCenter.current()
         let status: UNAuthorizationStatus = await withCheckedContinuation { continuation in
             center.getNotificationSettings { continuation.resume(returning: $0.authorizationStatus) }
         }
-        guard [.authorized, .provisional, .ephemeral].contains(status) else { return }
+        let authorized = [UNAuthorizationStatus.authorized, .provisional, .ephemeral].contains(status)
         let now = Date()
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = .autoupdatingCurrent
@@ -51,45 +62,26 @@ actor ReminderScheduler {
                                                   now: now, calendar: calendar)
         let pending = await ReminderRequest.pending()
         let showName = HookEnvironment.defaults.bool(forKey: HookEnvironment.lockTitleKey)
-        var desired: [ReminderRequest] = []
-        for request in pending where request.category == HookReminder.deferred {
-            let day = request.day
-            let id = request.planID
-            guard let plan = byID[id], plan.content.cue.kind == .time,
-                  plan.content.reminder != .off, request.fire > now else { continue }
-            let logged: Bool
-            if day == daily.day {
-                logged = recorded.contains(id)
-            } else {
-                let records = try await db.opportunities(in: day...day, planID: id)
-                logged = records.contains { $0.outcome != .unknown }
-            }
-            if !logged {
-                desired.append(ReminderRequest(identifier: request.identifier, plan: plan, day: day,
-                                               fire: request.fire, deferred: true, showName: showName))
-            }
+        let legacy = ReminderRequest.legacyDeferrals(in: pending, at: now)
+        if !legacy.isEmpty { try await db.adoptPendingDeferrals(legacy) }
+        let deferrals = try await db.pendingDeferrals(at: now)
+        let reservations = NotificationSchedule.reservations(regular: slots, deferred: deferrals)
+        let desired = reservations.compactMap { slot -> ReminderRequest? in
+            guard let plan = byID[slot.planID] else { return nil }
+            return ReminderRequest(identifier: slot.identifier, plan: plan, day: slot.day, fire: slot.date,
+                                   deferred: slot.deferred, showName: showName)
         }
-        desired.sort { ($0.fire, $0.identifier) < ($1.fire, $1.identifier) }
-        let deferred = desired
-        for slot in slots {
-            if desired.count >= 60 { break }
-            guard let plan = byID[slot.planID],
-                  !deferred.contains(where: { $0.planID == slot.planID && $0.day == slot.day }) else { continue }
-            desired.append(ReminderRequest(identifier: slot.identifier, plan: plan, day: slot.day,
-                                           fire: slot.date, deferred: false, showName: showName))
-        }
-        let kept = desired.prefix(60)
-        let ids = Set(kept.map(\.identifier))
-        let existing = Dictionary(uniqueKeysWithValues: pending.map { ($0.identifier, $0) })
-        let obsolete = pending.filter { !ids.contains($0.identifier) }
-        let additions = kept.filter { existing[$0.identifier] != $0 }
-        guard !obsolete.isEmpty || !additions.isEmpty else { return }
-        if !obsolete.isEmpty { center.removePendingNotificationRequests(withIdentifiers: obsolete.map(\.identifier)) }
-        for request in additions { try await request.schedule() }
+        let existing = Dictionary(uniqueKeysWithValues: pending.compactMap(\.parsed).map { ($0.identifier, $0) })
+        let changes = NotificationSchedule.changes(desired: Set(desired.map(\.identifier)),
+            pending: Set(pending.map(\.identifier)), matching: Set(desired.filter { existing[$0.identifier] == $0 }.map(\.identifier)),
+            invalid: Set(pending.filter { $0.parsed == nil }.map(\.identifier)), authorized: authorized)
+        if !changes.remove.isEmpty { center.removePendingNotificationRequests(withIdentifiers: Array(changes.remove)) }
+        for request in desired where changes.schedule.contains(request.identifier) { try await request.schedule() }
 
         // 別プロセスが予約中に記録・計画を変えた場合は、新しい状態で差分を取り直す。
         let latest = try await db.today(at: .now)
-        if latest.day != daily.day || latest.activePlans != daily.activePlans || recordedPlans(latest) != recorded ||
+        let latestDeferrals = try await db.pendingDeferrals(at: .now)
+        if latestDeferrals != deferrals || latest.day != daily.day || latest.activePlans != daily.activePlans || recordedPlans(latest) != recorded ||
             HookEnvironment.defaults.bool(forKey: HookEnvironment.lockTitleKey) != showName {
             requested = db
         }

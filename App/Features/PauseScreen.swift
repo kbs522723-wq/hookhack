@@ -5,21 +5,6 @@ import HookHackStore
 
 private enum PauseChoice: String {
     case substitute, refrain, original
-
-    func apply(to row: inout Opportunity, at now: Date) {
-        switch self {
-        case .substitute:
-            row.substitute = .yes
-            row.outcome = .started
-        case .refrain:
-            row.oldBehavior = .no
-            row.outcome = .started
-        case .original:
-            row.oldBehavior = .yes
-            row.outcome = .skipped
-        }
-        row.startedAt = row.outcome == .started ? (row.startedAt ?? now) : nil
-    }
 }
 
 struct PauseScreen: View {
@@ -122,16 +107,23 @@ struct PauseScreen: View {
             defer { saving = false }
             do {
                 let done = try await model.write("pause.\(plan.id)") { db, now in
+                    if choice != .original {
+                        try await db.confirmStart(planID: plan.id, at: now, operationID: UUID().uuidString,
+                                                  details: .replacement(usedSubstitute: choice == .substitute, relief: relief))
+                        return
+                    }
                     guard let day = LocalDay(now, calendar: model.settings.calendar) else { throw CocoaError(.coderInvalidValue) }
                     let rows = try await db.opportunities(in: day...day, planID: plan.id)
                     let pending = rows.last { $0.origin == .signal && $0.outcome == .unknown }
                     let scheduled = plan.content.cue.kind.hasSchedule
-                    let previous = pending ?? (scheduled ? rows.first { $0.origin == .scheduled } : nil)
+                    let previous = scheduled ? (rows.last { $0.outcome != .unknown } ?? pending ?? rows.last) : pending
                     var row = previous ?? Opportunity(id: UUID().uuidString, planID: plan.id, revision: plan.revision,
                                                       localDay: day, origin: scheduled ? .scheduled : .manual,
                                                       occurredAt: now, unit: plan.content.unit)
-                    choice.apply(to: &row, at: now)
-                    if pending != nil { row.prompted = true }
+                    row.oldBehavior = .yes
+                    row.outcome = .skipped
+                    row.startedAt = nil
+                    if previous?.id == pending?.id, pending != nil { row.prompted = true }
                     if let relief { row.reliefTag = relief }
                     try await db.saveOpportunity(row, replacing: previous, at: now, operationID: UUID().uuidString)
                 }

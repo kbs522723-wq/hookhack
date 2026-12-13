@@ -4,10 +4,21 @@ public struct PlannedNotification: Equatable, Sendable {
     public let planID: String
     public let day: LocalDay
     public let date: Date
-    public var identifier: String { "hook.time.\(day).\(planID)" }
+    public let deferred: Bool
+
+    public init(planID: String, day: LocalDay, date: Date, deferred: Bool = false) {
+        self.planID = planID
+        self.day = day
+        self.date = date
+        self.deferred = deferred
+    }
+
+    public var identifier: String { "hook.\(deferred ? "later.v2" : "time").\(day).\(planID)" }
 }
 
 public enum NotificationSchedule {
+    public static let limit = 60
+
     public static func upcoming(plans: [Plan], recordedToday: Set<String>, now: Date,
                                 calendar: Calendar) -> [PlannedNotification] {
         var local = Calendar(identifier: .gregorian)
@@ -41,6 +52,6 @@ public enum NotificationSchedule {
             }
         }
         result.sort { ($0.date, $0.planID) < ($1.date, $1.planID) }
-        return Array(result.prefix(60))
+        return Array(result.prefix(limit))
     }
 }

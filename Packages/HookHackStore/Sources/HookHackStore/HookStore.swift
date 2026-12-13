@@ -56,15 +56,26 @@ public actor HookStore {
 
     func command<T: Codable>(_ kind: String, operationID: String?, at date: Date,
                              _ perform: () throws -> T) throws -> T {
+        try command(kind, operationID: operationID, at: date, prepare: { () }) { _ in try perform() }
+    }
+
+    func activePlanCommand<T: Codable>(_ kind: String, planID: String, operationID: String, at date: Date,
+                                       _ perform: (Plan) throws -> T) throws -> T {
+        try command(kind, operationID: operationID, at: date, prepare: { try activePlan(planID) }, perform)
+    }
+
+    private func command<T: Codable, Context>(_ kind: String, operationID: String?, at date: Date,
+                                              prepare: () throws -> Context, _ perform: (Context) throws -> T) throws -> T {
         var replay = false
         let result: T = try db.transaction(write: true) {
+            let context = try prepare()
             if let operationID, let receipt = try db.records(CommandReceipt.self, "WHERE operation_id = ?",
                                                              [.text(operationID)]).first {
                 guard receipt.kind == kind else { throw HookStoreError("別の操作が同じ operation_id を使っています") }
                 replay = true
                 return try JSONDecoder().decode(T.self, from: Data(receipt.result.utf8))
             }
-            let value = try perform()
+            let value = try perform(context)
             if let operationID {
                 let encoded = try JSONEncoder().encode(value)
                 try db.insert(CommandReceipt(operationID: operationID, kind: kind,

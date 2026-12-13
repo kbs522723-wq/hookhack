@@ -178,18 +178,11 @@ struct TodayScreen: View {
 
     private func start(_ plan: Plan) {
         guard pendingStarts.insert(plan.id).inserted else { return }
-        let candidate = model.data?.candidates.first { $0.planID == plan.id && $0.localDay == model.data?.day }
         Task {
             defer { pendingStarts.remove(plan.id) }
             do {
                 let done = try await model.write("start.\(plan.id)") { db, now in
-                    if var item = candidate {
-                        item.outcome = .started
-                        item.startedAt = now
-                        try await db.saveOpportunity(item, replacing: candidate, at: now, operationID: UUID().uuidString)
-                    } else {
-                        try await db.recordStarted(planID: plan.id, at: now, operationID: UUID().uuidString)
-                    }
+                    try await db.confirmStart(planID: plan.id, at: now, operationID: UUID().uuidString)
                 }
                 if done { feedback += 1 }
             } catch { self.error = error.localizedDescription }

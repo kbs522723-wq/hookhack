@@ -30,11 +30,7 @@ extension HookStore {
         if let current = active.first { return current }
         guard let plan = try plan(id: planID), plan.status == .active,
               plan.kind == .ritual, !plan.content.steps.isEmpty else { return nil }
-        let candidate = try today(at: now).opportunities.last {
-            $0.planID == planID && $0.origin == .signal && $0.outcome == .unknown
-        }
-        return try startRitual(planID: planID, opportunityID: candidate?.id, prompted: candidate != nil,
-                               at: now, operationID: UUID().uuidString)
+        return try startRitual(planID: planID, at: now, operationID: UUID().uuidString)
     }
 
     func advanceRitual(_ run: RitualRun, action: RitualAction, at now: Date) throws -> RitualCompletion? {
