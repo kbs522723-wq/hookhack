@@ -42,9 +42,13 @@ actor ReminderScheduler {
         let fd = Darwin.open(path, O_RDWR | O_CREAT | O_CLOEXEC, 0o600)
         guard fd >= 0 else { throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno)) }
         defer { _ = Darwin.close(fd) }
-        while Darwin.flock(fd, LOCK_EX | LOCK_NB) != 0 {
+        // flock は同じ名前の構造体と取り違えられてビルドが止まるので、lockf で排他を取る。
+        // ファイルを閉じると鍵は外れる。
+        while lockf(fd, F_TLOCK, 0) != 0 {
             let code = errno
-            guard code == EWOULDBLOCK || code == EINTR else { throw NSError(domain: NSPOSIXErrorDomain, code: Int(code)) }
+            guard code == EAGAIN || code == EACCES || code == EINTR else {
+                throw NSError(domain: NSPOSIXErrorDomain, code: Int(code))
+            }
             try await Task.sleep(for: .milliseconds(50))
         }
         let center = UNUserNotificationCenter.current()
