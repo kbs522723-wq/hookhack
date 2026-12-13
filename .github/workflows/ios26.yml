@@ -104,6 +104,7 @@ jobs:
             -only-testing:HookHackUITests/HookHackUITests/testStartAndEditAmount \
             -only-testing:HookHackUITests/RitualPauseUITests/testPauseRecordsSubstituteOnToday \
             -only-testing:HookHackUITests/RitualPauseUITests/testRitualRestoresStepAndHandsOffToNextRun \
+            -only-testing:HookHackUITests/RealStoreUITests/testPlanAndRecordSurviveRelaunch \
             2>&1 | tee build/logs/test.log | xcbeautify --renderer github-actions
 
       - name: スクリーンショットを取り出す
