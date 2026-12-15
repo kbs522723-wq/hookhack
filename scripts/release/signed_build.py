@@ -95,6 +95,7 @@ TEAM = re.compile(r"[A-Z0-9]{10}")
 IDENTIFIER = re.compile(r"[A-Za-z0-9][A-Za-z0-9.-]*")
 UUID = re.compile(r"[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}")
 IDENTITY_LINE = re.compile(r'^\s*\d+\)\s+([0-9A-F]{40})\s+"', re.MULTILINE)
+PUBLISHER_VERSION = re.compile(r"app-store-connect ([0-9]+)\.([0-9]+)\.([0-9]+)")
 SECRET = re.compile(
     r"-----BEGIN [A-Z ]+-----.*?(-----END [A-Z ]+-----|$)"
     r"|eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}",
@@ -560,8 +561,20 @@ def signature_problems(
 
 
 def parse_version(text: str) -> tuple[int, int, int] | None:
-    found = re.search(r"(\d+)\.(\d+)\.(\d+)", text)
+    """`app-store-connect --version` の標準出力から、ツールの版を取る。
+
+    出力は2行で、1行目はツールの置き場所、2行目が「app-store-connect 0.73.2」。
+    読むのは最後の行だけで、行の全体がこの形のときに限る。置き場所に入る数字
+    （python の版など）を、ツールの版と取り違えない。開発版の印が付いた版
+    （0.70.1.dev）は同じ番号の正式版より前なので、版として受け取らない。
+    """
+    lines = text.splitlines()
+    found = PUBLISHER_VERSION.fullmatch(lines[-1]) if lines else None
     return (int(found.group(1)), int(found.group(2)), int(found.group(3))) if found else None
+
+
+def dotted(version: Sequence[int]) -> str:
+    return ".".join(str(part) for part in version)
 
 
 def parse_xcode(text: str) -> tuple[str, int]:
@@ -746,10 +759,19 @@ def check_publisher(env: Mapping[str, str], bundle_id: str) -> tuple[str, str, d
     if not publisher:
         raise stop("upload.tool", "送信ツール（app-store-connect）が無い")
     clean = publisher_environment(env)
-    reported = capture([publisher, "--version"], check=False, env=clean)
-    version = parse_version(reported.stdout + reported.stderr)
-    if version is None or version < MINIMUM_PUBLISHER:
-        raise stop("upload.tool_old", "送信ツールの版を確かめられない、または古い")
+    # 版は標準出力に出る。標準エラーには毎回、関係のない警告文が出る。
+    # 止まるときも、ツールの出力そのものは記録に出さない（置き場所の文字列が混じる）。
+    version = parse_version(capture([publisher, "--version"], check=False, env=clean).stdout)
+    if version is None:
+        raise stop(
+            "upload.tool_old",
+            "送信ツールの版を読めない。標準出力の最後の行が「app-store-connect 数字.数字.数字」の形と違う",
+        )
+    if version < MINIMUM_PUBLISHER:
+        raise stop(
+            "upload.tool_old",
+            f"送信ツールが古い（{dotted(version)}）。{dotted(MINIMUM_PUBLISHER)} 以上が要る",
+        )
     listed = capture(
         [publisher, "apps", "list", "--bundle-id-identifier", bundle_id,
          "--strict-match-identifier", "--json", "--no-color"],
@@ -760,7 +782,7 @@ def check_publisher(env: Mapping[str, str], bundle_id: str) -> tuple[str, str, d
     if listed.returncode != 0 or not registered_app(listed.stdout, bundle_id):
         say(redact((listed.stderr or listed.stdout).strip())[-600:])
         raise stop("upload.app", "認証に失敗したか、このバンドル ID のアプリが App Store Connect に無い")
-    return publisher, ".".join(str(part) for part in version), clean
+    return publisher, dotted(version), clean
 
 
 def ensure_xcodegen() -> str:
@@ -880,8 +902,8 @@ def preflight(purpose: str) -> None:
     else:
         publisher = shutil.which("app-store-connect")
         if publisher:
-            reported = capture([publisher, "--version"], check=False)
-            say("送信ツール: " + redact((reported.stdout + reported.stderr).strip())[-200:])
+            found = parse_version(capture([publisher, "--version"], check=False).stdout)
+            say("送信ツール: " + (dotted(found) if found else "版を読めない"))
     say("事前の確認は通った")
 
 

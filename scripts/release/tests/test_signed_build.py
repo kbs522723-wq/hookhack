@@ -605,12 +605,46 @@ class SignatureTests(unittest.TestCase):
 
 class SmallParsers(unittest.TestCase):
     def test_tool_version(self):
+        # 実際の出力は2行。1行目はツールの置き場所、2行目が版。
+        real = "AppStoreConnect installed at /Users/builder/.local/bin/app-store-connect\napp-store-connect 0.73.2\n"
+        self.assertEqual(sb.parse_version(real), (0, 73, 2))
         self.assertEqual(sb.parse_version("app-store-connect 0.73.2"), (0, 73, 2))
-        self.assertEqual(sb.parse_version("version = 0.62.0\n"), (0, 62, 0))
-        self.assertIsNone(sb.parse_version("unknown"))
-        self.assertLess(sb.parse_version("0.70.0"), sb.MINIMUM_PUBLISHER)
-        self.assertGreaterEqual(sb.parse_version("0.70.1"), sb.MINIMUM_PUBLISHER)
-        self.assertGreaterEqual(sb.parse_version("0.100.0"), sb.MINIMUM_PUBLISHER)
+        self.assertEqual(sb.parse_version("app-store-connect 0.73.2\r\n"), (0, 73, 2))
+        # 置き場所に版のような数字が入っていても、ツールの版の行だけを読む。
+        nested = "AppStoreConnect installed at /opt/python/3.13.1/bin/app-store-connect\napp-store-connect 0.62.0\n"
+        self.assertEqual(sb.parse_version(nested), (0, 62, 0))
+        # 置き場所に改行が入っていても、読むのは最後の行。
+        broken = (
+            "AppStoreConnect installed at /opt/tools\n"
+            "app-store-connect 0.73.2/bin/app-store-connect\n"
+            "app-store-connect 0.70.0\n"
+        )
+        self.assertEqual(sb.parse_version(broken), (0, 70, 0))
+        for text in (
+            "",
+            "\n",
+            "unknown",
+            "0.73.2",
+            "version = 0.62.0\n",
+            " app-store-connect 0.73.2",
+            "xapp-store-connect 0.73.2",
+            "app-store-connect 0.73\n",
+            "app-store-connect  0.73.2\n",
+            "app-store-connect 0.73.2 \n",
+            "app-store-connect 0.73.2\n\n",
+            "app-store-connect 0.73.2\nsomething after the version\n",
+            "AppStoreConnect installed at /opt/python/3.13.1/bin/app-store-connect\n",
+            # 開発版の印が付いた版は、同じ番号の正式版より前。正式版の表記だけを受け取る。
+            "app-store-connect 0.70.1.dev\n",
+            "app-store-connect 0.73.2.dev\n",
+            "app-store-connect 0.73.2rc1\n",
+            "app-store-connect 0.73.2.1\n",
+        ):
+            with self.subTest(text):
+                self.assertIsNone(sb.parse_version(text))
+        self.assertLess(sb.parse_version("app-store-connect 0.70.0"), sb.MINIMUM_PUBLISHER)
+        self.assertGreaterEqual(sb.parse_version("app-store-connect 0.70.1"), sb.MINIMUM_PUBLISHER)
+        self.assertGreaterEqual(sb.parse_version("app-store-connect 0.100.0"), sb.MINIMUM_PUBLISHER)
 
     def test_xcode_version(self):
         self.assertEqual(sb.parse_xcode("Xcode 27.2\nBuild version 27B52\n"), ("Xcode 27.2 (27B52)", 27))
@@ -772,6 +806,7 @@ class UploadTests(unittest.TestCase):
             "APP_STORE_CONNECT_PRIVATE_KEY": "@file:/secret/key.p8",
         }
         self.tool_version = "app-store-connect 0.73.2"
+        self.tool_warnings = ""
         self.listing = (0, json.dumps([{"attributes": {"bundleId": BUNDLE}}]))
         self.publish_result = 0
         self.published: list[list[str]] = []
@@ -802,7 +837,7 @@ class UploadTests(unittest.TestCase):
         self.queries.append(list(args))
         self.environments.append(options.get("env"))
         if "--version" in args:
-            return subprocess.CompletedProcess(args, 0, self.tool_version, "")
+            return subprocess.CompletedProcess(args, 0, self.tool_version, self.tool_warnings)
         return subprocess.CompletedProcess(args, self.listing[0], self.listing[1], "error text")
 
     def fake_publish(self, args, **options):
@@ -865,6 +900,50 @@ class UploadTests(unittest.TestCase):
                 self.tool_version = text
                 self.assertEqual(self.stopped(), "upload.tool_old")
                 self.assert_nothing_sent()
+
+    def test_version_like_text_around_the_tool_is_not_taken_as_its_version(self):
+        """置き場所や警告文の数字を版と取り違えると、古いツールが確認をすり抜ける。"""
+        where = "AppStoreConnect installed at /opt/python/3.13.1/bin/app-store-connect\n"
+        warning = "/lib/python3.13/site-packages/x509.py:1: Warning: removed in cryptography 49.0.0\n"
+        for stdout, stderr in (
+            (where + "app-store-connect 0.62.0\n", ""),
+            (where + "app-store-connect 0.70.0\n", warning),
+            (where, warning),
+            ("", "app-store-connect 0.73.2\n"),
+            # 開発版の印が付いた 0.70.1 は、正式版の 0.70.1 より前。
+            (where + "app-store-connect 0.70.1.dev\n", ""),
+            # 置き場所に改行が入り、途中の行が版の行のように見える。
+            ("AppStoreConnect installed at /opt\napp-store-connect 0.73.2/bin/app-store-connect\napp-store-connect 0.70.0\n", ""),
+        ):
+            with self.subTest((stdout, stderr)):
+                self.tool_version, self.tool_warnings = stdout, stderr
+                self.assertEqual(self.stopped(), "upload.tool_old")
+                self.assert_nothing_sent()
+        self.tool_version, self.tool_warnings = where + "app-store-connect 0.73.2\n", warning
+        sb.upload(self.env)
+        self.assertEqual(self.receipt()["tool"], "0.73.2")
+
+    def test_stopping_for_the_tool_version_says_why_without_echoing_its_output(self):
+        """止まった理由は記録に残す。ツールの出力そのものは出さない（置き場所の文字列が混じる）。"""
+        where = "AppStoreConnect installed at /opt/private-name/bin/app-store-connect\n"
+        said: list[str] = []
+        stops = []
+        with mock.patch.object(sb, "say", said.append):
+            for output in (where + "app-store-connect 0.70.0\n", where + "unexpected 9.9.9\n", ""):
+                self.tool_version = output
+                with self.assertRaises(sb.ReleaseError) as caught:
+                    sb.upload(self.env)
+                stops.append(caught.exception)
+        self.assertEqual([error.code for error in stops], ["upload.tool_old"] * 3)
+        old, unreadable, empty = (str(error) for error in stops)
+        self.assertIn("0.70.0", old)
+        self.assertIn("0.70.1", old)
+        self.assertNotEqual(old, unreadable)
+        self.assertEqual(unreadable, empty)
+        for text in said + [old, unreadable]:
+            self.assertNotIn("private-name", text)
+            self.assertNotIn("9.9.9", text)
+        self.assert_nothing_sent()
 
     def test_unregistered_app_or_failed_authentication_sends_nothing(self):
         registered = json.dumps([{"attributes": {"bundleId": BUNDLE}}])
@@ -1306,6 +1385,19 @@ class FlowTests(unittest.TestCase):
                 self.assertEqual(self.stopped(sb.preflight, "upload"), "upload.tool")
             sb.preflight("upload")
         self.assertEqual(self.xcodebuild_calls(), [])
+
+    def test_archive_preflight_reports_the_tool_version(self):
+        """送信しない実行でも、記録には読み取った版を出す（警告文の末尾を出さない）。"""
+        self.tool_version = (
+            "AppStoreConnect installed at /opt/python/3.13.1/bin/app-store-connect\napp-store-connect 0.73.2\n"
+        )
+        sb.preflight("archive")
+        self.assertIn("送信ツール: 0.73.2", self.said)
+        self.said.clear()
+        self.tool_version = "no version here"
+        sb.preflight("archive")
+        self.assertIn("送信ツール: 版を読めない", self.said)
+        self.assertIn("事前の確認は通った", self.said)
 
     def test_archive_inspects_the_same_file_it_keeps(self):
         """検査は置き場所の外で行い、通ったファイルそのものを置き場所へ移す。"""
