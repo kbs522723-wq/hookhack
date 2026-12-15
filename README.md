@@ -63,6 +63,8 @@ open HookHack.xcodeproj
 
 文書と、手動でだけ動かすワークフローの変更では CI は動かない。
 
+2026-12-15 に、TestFlight のビルド 0.1.0 (1) を iPhone に入れて実機で確かめた。試した手順と結果は [docs/testflight.md](docs/testflight.md) の末尾の表にある。
+
 画面のテストは起動引数で状態を固定する。
 
 | 引数 | 働き |
@@ -75,7 +77,7 @@ open HookHack.xcodeproj
 
 ## まだ無いもの
 
-- 実機での確認。最初のビルドは 2026-12-15 に TestFlight へ送り、内部テストに配った。実機で確かめた結果は、まだ無い（[docs/testflight.md](docs/testflight.md)）
+- 実機での確認の残り。アクションボタンなど、最初の確認で結果が分かっていない操作がある（[docs/testflight.md](docs/testflight.md) の末尾の表で「未確認」としたもの）
 - Screen Time API による制限（配布には Apple への申請と承認が要る）
 - AlarmKit、位置情報、NFC をアプリの中で持つこと（初版は Shortcuts のオートメーションからつなぐ）
 - 複数の端末の同期。書き出しと読み込み（JSON）で移す
