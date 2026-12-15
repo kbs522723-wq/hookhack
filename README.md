@@ -6,7 +6,7 @@
 - 記録するもの: その場面があったか、始めたか、量、通知に促されたか、休んだ次の機会に戻れたか
 - 作らないもの: 一律の「21日」「66日」の目標、途切れると 0 に戻る連続日数、ポイントやバッジ
 
-仕様は [docs/spec.md](docs/spec.md)、見た目と動きは [docs/design-system.md](docs/design-system.md)、iPhone の外からの入口は [docs/hooks.md](docs/hooks.md)、実機へ入れる準備は [docs/testflight.md](docs/testflight.md)。
+仕様は [docs/spec.md](docs/spec.md)、見た目と動きは [docs/design-system.md](docs/design-system.md)、iPhone の外からの入口は [docs/hooks.md](docs/hooks.md)、実機へ入れる手順は [docs/testflight.md](docs/testflight.md)。
 
 ## 技術と選んだ理由
 
@@ -75,7 +75,7 @@ open HookHack.xcodeproj
 
 ## まだ無いもの
 
-- 実機での確認と、TestFlight への送信。署名したビルドはまだ作っていない（[docs/testflight.md](docs/testflight.md)）
+- 実機での確認。最初のビルドは 2026-12-15 に TestFlight へ送り、内部テストに配った。実機で確かめた結果は、まだ無い（[docs/testflight.md](docs/testflight.md)）
 - Screen Time API による制限（配布には Apple への申請と承認が要る）
 - AlarmKit、位置情報、NFC をアプリの中で持つこと（初版は Shortcuts のオートメーションからつなぐ）
 - 複数の端末の同期。書き出しと読み込み（JSON）で移す
