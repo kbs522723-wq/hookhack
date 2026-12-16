@@ -12,6 +12,32 @@ final class RitualPauseUITests: HookHackUITestCase {
         let app = launch(seed: "sample", extra: ["-pendingRoute", "ritual"])
         waitForLabel("明かりを落とす", on: element("ritual.step", in: app))
     }
+
+    @MainActor
+    func testPendingRitualWinsOverRecordLink() {
+        // 通知やショートカットの行き先と、ウィジェットからのリンクが同じときに届いたら、前者だけを開く。
+        let app = launch(seed: "sample", extra: ["-pendingRoute", "ritual", "-openURL", "hookhack://record"])
+        waitForLabel("明かりを落とす", on: element("ritual.step", in: app))
+        // 儀式の画面を閉じたあとにも、記録のシートは出てこない。
+        tap("ritual.close", in: app)
+        let accessory = element("today.ritualAccessory", in: app)
+        let hittable = expectation(for: NSPredicate(format: "isHittable == true"), evaluatedWith: accessory)
+        wait(for: [hittable], timeout: 20)
+        let record = app.descendants(matching: .any).matching(identifier: "record.plan").firstMatch
+        XCTAssertFalse(record.waitForExistence(timeout: 3))
+    }
+
+    @MainActor
+    func testPendingTodayWinsOverRecordLink() {
+        // 全画面を開かない行き先（通知を押したときと同じ）でも、同じときに届いたリンクは開かない。
+        let app = launch(seed: "sample", extra: ["-pendingRoute", "today", "-openURL", "hookhack://record"])
+        // 「今日」の計画の行が見えるのは、読み込みが済んだあと。リンクが開くなら、それより前に開いている。
+        let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "today.start.")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 30))
+        let record = app.descendants(matching: .any).matching(identifier: "record.plan").firstMatch
+        XCTAssertFalse(record.waitForExistence(timeout: 3))
+    }
+
     @MainActor
     func testRitualRestoresStepAndHandsOffToNextRun() {
         let app = launch(seed: "sample", extra: ["-seedSession", UUID().uuidString])

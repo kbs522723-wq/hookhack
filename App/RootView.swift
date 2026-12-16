@@ -41,15 +41,23 @@ struct RootView: View {
     @State private var checkedRestoration = false
     @State private var routeSession = UUID()
     @State private var todayPlanID: String?
+    /// ロック画面のウィジェットからのリンクを受け取ったときに控える、読み取りの番号。まだ開いていないあいだだけ値が入る。
+    /// この番号以降の読み取りが済んでから開く。裏にいたあいだにウィジェットで付けた記録を、取りこぼさないため。
+    @State private var linkAfterRead: Int?
+    /// 画面に出ているいまの区間で、通知やショートカットが決めた行き先を開いた。同じときに届いたリンクは開かない。
+    @State private var routeWon = false
+    /// 「今日」に記録のシートを開かせる。依頼ごとに値を変える。
+    @State private var recordRequest: UUID?
 
     var body: some View {
         TabView(selection: $tab) {
             Tab("今日", systemImage: "sun.max", value: HomeTab.today) {
-                PlanStack(tab: .today, selection: $tab, focusedPlanID: todayPlanID) { action = $0 }
+                PlanStack(tab: .today, selection: $tab, focusedPlanID: todayPlanID,
+                          recordRequest: $recordRequest) { action = $0 }
             }
                 .accessibilityIdentifier("tab.today")
             Tab("計画", systemImage: "list.bullet.rectangle", value: HomeTab.plans) {
-                PlanStack(tab: .plans, selection: $tab) { action = $0 }
+                PlanStack(tab: .plans, selection: $tab, recordRequest: .constant(nil)) { action = $0 }
             }
                 .accessibilityIdentifier("tab.plans")
             Tab("ふりかえり", systemImage: "calendar", value: HomeTab.review) {
@@ -81,13 +89,26 @@ struct RootView: View {
                let run = data.ongoingRuns.first(where: { $0.id == model.settings.presentedRitualID }) {
                 action = .ritual(run.planID, run.id)
             }
+            openRecordLink()
         }
-        .onChange(of: scene) { _, phase in
-            if phase == .active { Task { await model.reload() } }
+        .onChange(of: scene) { old, phase in
+            if phase == .active {
+                Task { await model.reload() }
+            } else {
+                if old == .active {
+                    // 画面を離れた。行き先を開いた印と、「今日」に渡したまま残った依頼を片づける。
+                    routeWon = false
+                    recordRequest = nil
+                }
+                // 裏へ回ったら、開かずに残ったリンクも捨てる。前に出てくる途中（.inactive）で届いたリンクは残す。
+                if phase == .background { linkAfterRead = nil }
+            }
         }
         .onChange(of: model.generation) {
-            _ = takePendingRoute()
+            // 通知やショートカットが決めた行き先を先に見る。無ければ、ウィジェットからのリンクを開く。
+            if !takePendingRoute() { openRecordLink() }
         }
+        .onOpenURL { receive($0) }
         .onReceive(NotificationCenter.default.publisher(for: PendingRoute.changed).receive(on: RunLoop.main)) { _ in
             if scene == .active { Task { await model.reload() } }
         }
@@ -100,14 +121,64 @@ struct RootView: View {
             if let target = model.settings.capture,
                ["review", "review-empty", "review-row-open", "reflection-sheet"].contains(target) { tab = .review }
             if model.settings.capture == "plans" { tab = .plans }
+            if let url = model.settings.openURL { receive(url) }
         }
+    }
+
+    private func receive(_ url: URL) {
+        guard HookLink.opensRecord(url) else { return }
+        // 通知などの行き先を開いた直後と、儀式、シート、確認の問いかけが出ているときは、受け取らない。
+        guard !routeWon, action == nil, !Self.isPresenting else {
+            linkAfterRead = nil
+            return
+        }
+        // すぐには開かない。このあとに始めた読み取りが済んでから、開くかどうかと、選んでおく計画を決める。
+        linkAfterRead = model.nextReadNumber
+        if scene == .active { Task { await model.reload() } }
+    }
+
+    /// リンクが新しい読み取りを待っているあいだは偽。それより古い読み取りで行き先を決めないために使う。
+    private var freshEnough: Bool {
+        guard let after = linkAfterRead else { return true }
+        return model.lastSuccessfulRead >= after
+    }
+
+    /// ロック画面のウィジェットから来たときに、「今日」の上に記録のシートを開く。
+    /// 呼ぶのは、通知やショートカットの行き先（takePendingRoute）を見たすぐあとだけにする。
+    private func openRecordLink() {
+        guard let after = linkAfterRead else { return }
+        // リンクのあとの読み取りが失敗したら、開くのをやめる。あとの別の読み直しで、不意に開かないようにする。
+        if model.lastFailedRead >= after {
+            linkAfterRead = nil
+            return
+        }
+        // データが読めて、続きの儀式を戻すかどうかが決まり、リンクのあとに始めた読み取りが済むまで待つ。
+        guard scene == .active, checkedRestoration, model.data != nil, freshEnough else { return }
+        linkAfterRead = nil
+        // 通知などの行き先を開いたときと、儀式、シート、確認の問いかけが出ているあいだは、割り込まない。
+        guard !routeWon, action == nil, !Self.isPresenting else { return }
+        tab = .today
+        recordRequest = UUID()
+    }
+
+    /// シート、儀式の画面、確認の問いかけなど、何かが手前に出ているか。どのタブから出したものでも分かる。
+    private static var isPresenting: Bool {
+        UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap(\.windows)
+            .contains { !$0.isHidden && $0.rootViewController?.presentedViewController != nil }
     }
 
     @discardableResult
     private func takePendingRoute() -> Bool {
-        guard scene == .active, let data = model.data,
+        // 行き先は、取り出すと保存先から消える。リンクが待っている読み取りより古いデータでは、取り出さない。
+        guard freshEnough, scene == .active, let data = model.data,
               let route = PendingRoute.take(from: HookPreferences.defaults(model.settings)),
               let plan = data.plan(route.planID) else { return false }
+        // 通知やショートカットが決めた行き先を優先し、同じときに届いたウィジェットのリンクは捨てる。
+        routeWon = true
+        linkAfterRead = nil
+        recordRequest = nil
         checkedRestoration = true
         tab = .today
         todayPlanID = route.kind == .today ? plan.id : nil
@@ -124,6 +195,7 @@ struct RootView: View {
 private struct PlanStack: View {
     @Environment(AppModel.self) private var model
     @Environment(\.hookReduceMotion) private var reduced
+    @Environment(\.scenePhase) private var scene
     @Namespace private var cards
     @State private var path: [PlanDestination] = []
     @State private var sheet: AppSheet?
@@ -131,6 +203,7 @@ private struct PlanStack: View {
     let tab: HomeTab
     @Binding var selection: HomeTab
     var focusedPlanID: String? = nil
+    @Binding var recordRequest: UUID?
     let perform: (ActionDestination) -> Void
 
     var body: some View {
@@ -201,6 +274,19 @@ private struct PlanStack: View {
             default: break
             }
         }
+        .task(id: recordRequest) { openRecord() }
+    }
+
+    /// 「操作」→「記録」と同じシートを開く。今日まだ始めていない最初の計画を選んでおく。
+    /// 今日の計画がどれも始めてあれば今日の先頭を、今日の計画が無ければ使っている計画の先頭を選ぶ。
+    private func openRecord() {
+        guard tab == .today, recordRequest != nil else { return }
+        recordRequest = nil
+        guard scene == .active, selection == .today, sheet == nil, let data = model.data else { return }
+        let started = Set(data.records.filter { $0.outcome == .started }.map(\.planID))
+        let plan = data.today.first(where: { !started.contains($0.id) }) ?? data.today.first
+            ?? data.plans.first(where: { $0.status == .active })
+        if let plan { sheet = .record(plan.id, nil, true) }
     }
 
     private func open(_ id: String) {

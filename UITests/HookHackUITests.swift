@@ -56,6 +56,25 @@ final class HookHackUITests: HookHackUITestCase {
     }
 
     @MainActor
+    func testRecordLinkOpensRecordSheetForFirstUnstartedPlan() {
+        // ロック画面のウィジェットを押したときに届く URL を、起動の引数で渡す。
+        // 20時の見本では、先頭の「読書」は始めてあり、次の「動画」がまだ。
+        let app = launch(seed: "sample", now: "2026-12-17T20:00:00+09:00", extra: ["-openURL", "hookhack://record"])
+        // 計画を選び直せるのは、「操作」→「記録」と同じシートだけ。
+        _ = element("record.plan", in: app)
+        // 選ばれているのは、今日まだ始めていない最初の計画（動画）。その最初の一動作が出ている。
+        let action = app.scrollViews["record.scroll"].descendants(matching: .any)
+            .matching(NSPredicate(format: "label == %@", "枕元の本を1ページ開く")).firstMatch
+        XCTAssertTrue(action.waitForExistence(timeout: 30))
+        tap("record.result.started", in: app)
+        scrollTo("record.save", inside: "record.scroll", in: app).tap()
+        // 保存すると、始めた計画が「読書」と「動画」の2つになる。
+        let edits = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "today.edit."))
+        let two = expectation(for: NSPredicate(format: "count == 2"), evaluatedWith: edits)
+        wait(for: [two], timeout: 30)
+    }
+
+    @MainActor
     func testCreatePlanFromEmptyToday() {
         let app = launch(seed: "empty")
         tap("tab.review", in: app)
@@ -246,9 +265,9 @@ class HookHackUITestCase: XCTestCase {
     }
 
     @MainActor
-    func launch(seed: String, extra: [String] = []) -> XCUIApplication {
+    func launch(seed: String, now: String = "2026-12-17T09:41:00+09:00", extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-seed", seed, "-now", "2026-12-17T09:41:00+09:00", "-stillBackdrop"] + extra
+        app.launchArguments = ["-seed", seed, "-now", now, "-stillBackdrop"] + extra
         app.launch()
         return app
     }

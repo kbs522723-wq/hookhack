@@ -66,11 +66,15 @@ private struct TodayWidgetView: View {
 
     var body: some View {
         if family == .accessoryRectangular {
-            if entry.showCue, let plan = entry.plans.first {
-                Text(plan.content.cue.text).lineLimit(2).privacySensitive()
-            } else {
-                Text("機会を記録")
+            Group {
+                if entry.showCue, let plan = entry.plans.first {
+                    Text(plan.content.cue.text).lineLimit(2).privacySensitive()
+                } else {
+                    Text("機会を記録")
+                }
             }
+            // 押すと、本体が記録の画面を開く。
+            .widgetURL(HookLink.record)
         } else if entry.unavailable {
             Text("計画を読み込めません").font(.subheadline)
         } else if entry.plans.isEmpty {

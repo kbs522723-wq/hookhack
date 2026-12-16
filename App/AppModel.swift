@@ -20,10 +20,16 @@ final class AppModel {
     @ObservationIgnored var previousMetrics: [String: WeeklyMetrics] = [:]
     @ObservationIgnored private var readNumber = 0
     @ObservationIgnored private var lastAppliedRead = 0
+    /// 中身を画面に反映できた、いちばん新しい読み取りの番号。
+    @ObservationIgnored private(set) var lastSuccessfulRead = 0
+    /// 失敗として画面に反映した、いちばん新しい読み取りの番号。
+    @ObservationIgnored private(set) var lastFailedRead = 0
     @ObservationIgnored private var writes = Set<String>()
 
     init(settings: LaunchSettings = LaunchSettings()) { self.settings = settings }
     var now: Date { settings.now }
+    /// 次に始める読み取りの番号。「このあとに始めた読み取りが済んだか」を見分けるのに使う。
+    var nextReadNumber: Int { readNumber + 1 }
 
     func observe() async {
         do {
@@ -97,6 +103,7 @@ final class AppModel {
                 return
             }
             lastAppliedRead = request
+            lastSuccessfulRead = request
             data = result
             loadError = nil
             generation += 1
@@ -104,6 +111,7 @@ final class AppModel {
         } catch {
             if request > lastAppliedRead, !Task.isCancelled {
                 lastAppliedRead = request
+                lastFailedRead = request
                 loadError = error.localizedDescription
             }
         }

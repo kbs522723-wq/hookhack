@@ -30,6 +30,18 @@ nonisolated enum HookEnvironment {
     }
 }
 
+/// ウィジェットから本体の画面を開くためのリンク。
+nonisolated enum HookLink {
+    private static let scheme = "hookhack"
+    private static let recordHost = "record"
+    /// 記録の画面を開く。
+    static let record = URL(string: "\(scheme)://\(recordHost)")
+
+    static func opensRecord(_ url: URL) -> Bool {
+        url.scheme?.lowercased() == scheme && url.host() == recordHost
+    }
+}
+
 nonisolated struct PendingRoute: Codable, Equatable, Sendable {
     enum Kind: String, Codable, Sendable { case pause, ritual, today }
     let kind: Kind

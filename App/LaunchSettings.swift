@@ -16,6 +16,8 @@ nonisolated struct LaunchSettings: Sendable {
     let stillBackdrop: Bool
     let capture: String?
     let pendingRoute: PendingRoute.Kind?
+    /// 画面のテストが、ウィジェットからのリンクの代わりに渡す URL。
+    let openURL: URL?
     private let seedSession: UUID
 
     init(arguments: [String] = ProcessInfo.processInfo.arguments) {
@@ -40,6 +42,7 @@ nonisolated struct LaunchSettings: Sendable {
         // 骨格を操作せず、撮影対象の画面へ直接入る。
         capture = seed != nil && hold ? value("-captureScreen") : nil
         pendingRoute = seed == .sample ? value("-pendingRoute").flatMap(PendingRoute.Kind.init(rawValue:)) : nil
+        openURL = seed == .sample ? value("-openURL").flatMap { URL(string: $0) } : nil
     }
 
     var now: Date { fixedDate ?? Date() }
