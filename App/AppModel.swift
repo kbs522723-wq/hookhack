@@ -31,6 +31,9 @@ final class AppModel {
             if let store {
                 db = store
             } else {
+                // 開くときに前の版の記録を移すことがある。終わるまで iOS に待ってもらう。
+                let grace = BackgroundGrace("hook.openStore")
+                defer { grace.end() }
                 let config = settings
                 db = try await Task.detached {
                     let fresh = try config.openStore()
@@ -110,6 +113,9 @@ final class AppModel {
         guard let store else { throw CocoaError(.fileNoSuchFile) }
         guard writes.insert(key).inserted else { return false }
         defer { writes.remove(key) }
+        // 記録の直後にアプリを離れても、保存と通知の予約の更新が終わるまで iOS に待ってもらう。
+        let grace = BackgroundGrace("hook.write")
+        defer { grace.end() }
         try await perform(store, now)
         await reload()
         return true
@@ -117,6 +123,9 @@ final class AppModel {
 
     func refreshHooks(openingRitual runID: String? = nil) async {
         guard settings.seed == nil, let store else { return }
+        // 設定の変更や、画面に戻ったときの読み直しは write を通らない。ここでも待ってもらう。
+        let grace = BackgroundGrace("hook.refresh")
+        defer { grace.end() }
         WidgetCenter.shared.reloadAllTimelines()
         if let data { await activities.refresh(data, opening: runID) }
         await ReminderScheduler.shared.refresh(store)

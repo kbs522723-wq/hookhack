@@ -56,6 +56,9 @@ struct RitualScreen: View {
 
     private func load() async {
         guard model.data != nil, let db = model.store, !model.settings.hold else { return }
+        // まだ始めていない儀式は、ここで開始を書き込む。終わるまで iOS に待ってもらう。
+        let grace = BackgroundGrace("hook.openRitual")
+        defer { grace.end() }
         failure = nil
         do {
             if let run = try await db.openRitual(planID: planID, runID: runID ?? requestedRunID, at: model.now) {
