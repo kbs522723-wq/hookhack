@@ -132,10 +132,22 @@ struct TodayScreen: View {
     private func row(_ plan: Plan, primary: Bool) -> some View {
         let last = model.data?.latest(for: plan)
         let started = last?.outcome == .started
+        let mini = last == nil ? plan.content.miniAction?.nonempty : nil
+        let fallback = last == nil ? plan.content.fallbackCue?.nonempty : nil
         return PaperCard {
             Button { detail(plan.id) } label: { PlanHeading(plan: plan) }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("today.detail.\(plan.id)")
+            if let mini {
+                hint("短縮版：\(mini)", id: "today.miniText.\(plan.id)")
+            }
+            if let fallback {
+                hint("崩れた日の機会：\(fallback)", id: "today.fallbackText.\(plan.id)")
+            }
+            if last == nil, let previous = model.data?.previous[plan.id], previous.outcome == .skipped {
+                let day = previous.localDay
+                hint("前回は見送り（\(day.month)月\(day.day)日）。今日が戻る機会", id: "today.return.\(plan.id)")
+            }
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: Space.small) { result(last) }.fixedSize(horizontal: true, vertical: false)
                 VStack(alignment: .leading, spacing: Space.tiny) { result(last) }
@@ -156,12 +168,31 @@ struct TodayScreen: View {
             }
             .buttonStyle(HookButton(primary: primary))
             .accessibilityIdentifier(started ? "today.edit.\(plan.id)" : "today.start.\(plan.id)")
+            if mini != nil {
+                Button("短縮版で始めた") { start(plan, usedMini: true) }
+                    .buttonStyle(HookButton())
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("today.mini.\(plan.id)")
+            }
+            if fallback != nil {
+                Button("崩れた日の機会で始めた") { start(plan, usedFallback: true) }
+                    .buttonStyle(HookButton())
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("today.fallback.\(plan.id)")
+            }
             if let last, !started {
                 Button("記録を直す") { sheet(.record(plan.id, last, false)) }
                     .buttonStyle(HookButton()).accessibilityIdentifier("today.edit.\(plan.id)")
             }
         }
         .matchedTransitionSource(id: plan.id, in: cards)
+    }
+
+    private func hint(_ text: String, id: String) -> some View {
+        Text(verbatim: text)
+            .font(.subheadline).foregroundStyle(Ink.sub(contrast)).skeletonInk()
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityIdentifier(id)
     }
 
     @ViewBuilder private func result(_ last: Opportunity?) -> some View {
@@ -184,13 +215,14 @@ struct TodayScreen: View {
         perform(plan.kind == .ritual ? .ritual(plan.id, nil) : .pause(plan.id))
     }
 
-    private func start(_ plan: Plan) {
+    private func start(_ plan: Plan, usedMini: Bool = false, usedFallback: Bool = false) {
         guard pendingStarts.insert(plan.id).inserted else { return }
         Task {
             defer { pendingStarts.remove(plan.id) }
             do {
                 let done = try await model.write("start.\(plan.id)") { db, now in
-                    try await db.confirmStart(planID: plan.id, at: now, operationID: UUID().uuidString)
+                    try await db.confirmStart(planID: plan.id, at: now, usedMini: usedMini,
+                                              usedFallback: usedFallback, operationID: UUID().uuidString)
                 }
                 if done { feedback += 1 }
             } catch { self.error = error.localizedDescription }

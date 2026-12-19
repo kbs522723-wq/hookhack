@@ -7,6 +7,7 @@ nonisolated struct StoreSnapshot: Sendable {
     let plans: [Plan]
     let today: [Plan]
     let records: [Opportunity]
+    let previous: [String: Opportunity]
     let candidates: [Opportunity]
     let recordVersions: [String: PlanContent]
     let ongoingRuns: [RitualRun]
@@ -30,6 +31,7 @@ extension HookStore {
         let daily = try today(at: date)
         let all = try plans().filter { $0.status != .archived }
         let visible = daily.visiblePlans(calendar: calendar)
+        let previous = try previousRecords(planIDs: visible.map(\.id), before: daily.day)
         let candidates = try pendingSignals(plans: all, today: daily.opportunities)
         let currentRevisions = Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0.revision) })
         var versions: [String: PlanContent] = [:]
@@ -41,8 +43,8 @@ extension HookStore {
             elapsed[run.id] = try elapsedAtUpdate(for: run.id)
         }
         return StoreSnapshot(day: daily.day, plans: all, today: visible, records: daily.opportunities,
-                             candidates: candidates, recordVersions: versions, ongoingRuns: daily.ongoingRuns,
-                             elapsedByRun: elapsed)
+                             previous: previous, candidates: candidates, recordVersions: versions,
+                             ongoingRuns: daily.ongoingRuns, elapsedByRun: elapsed)
     }
 
     private func pendingSignals(plans: [Plan], today: [Opportunity]) throws -> [Opportunity] {

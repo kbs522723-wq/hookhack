@@ -56,6 +56,27 @@ final class HookHackUITests: HookHackUITestCase {
     }
 
     @MainActor
+    func testStartReadingWithFallbackCue() {
+        // 見本の「読書」に19時の記録が入る前に開く。
+        let app = launch(seed: "sample", now: "2026-12-17T09:41:00+09:00")
+        let reading = app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "today.detail.", "読書"
+        )).firstMatch
+        XCTAssertTrue(reading.waitForExistence(timeout: 30))
+        let id = String(reading.identifier.dropFirst("today.detail.".count))
+        let result = element("today.result.\(id)", in: app)
+        waitForLabel("未記録", on: result)
+        let cue = element("today.fallbackText.\(id)", in: app)
+        waitForLabel("崩れた日の機会：帰宅して着替えたあと", on: cue)
+        let fallback = scrollTo("today.fallback.\(id)", inside: "today.scroll", in: app)
+        fallback.tap()
+        waitForLabel("始めた", on: result)
+        let hidden = NSPredicate(format: "exists == false")
+        wait(for: [expectation(for: hidden, evaluatedWith: fallback),
+                   expectation(for: hidden, evaluatedWith: cue)], timeout: 20)
+    }
+
+    @MainActor
     func testRecordLinkOpensRecordSheetForFirstUnstartedPlan() {
         // ロック画面のウィジェットを押したときに届く URL を、起動の引数で渡す。
         // 20時の見本では、先頭の「読書」は始めてあり、次の「動画」がまだ。

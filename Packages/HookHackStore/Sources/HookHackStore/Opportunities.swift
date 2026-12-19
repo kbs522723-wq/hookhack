@@ -211,6 +211,20 @@ extension HookStore {
         return try db.records(Opportunity.self, clause + " ORDER BY occurred_at, id", arguments)
     }
 
+    public func previousRecords(planIDs: [String], before day: LocalDay) throws -> [String: Opportunity] {
+        guard !planIDs.isEmpty else { return [:] }
+        return try db.transaction(write: false) {
+            var previous: [String: Opportunity] = [:]
+            for planID in planIDs {
+                previous[planID] = try db.records(Opportunity.self, """
+                    WHERE plan_id = ? AND local_day < ? AND outcome != 'unknown'
+                    ORDER BY local_day DESC, occurred_at DESC, id DESC LIMIT 1
+                    """, [.text(planID), .text(day.description)]).first
+            }
+            return previous
+        }
+    }
+
     public func today(at date: Date) throws -> TodaySnapshot {
         let day = try localDay(at: date)
         return try db.transaction(write: false) {

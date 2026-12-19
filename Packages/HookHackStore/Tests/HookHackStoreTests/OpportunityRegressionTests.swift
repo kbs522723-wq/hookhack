@@ -31,6 +31,42 @@ private struct StoreFixture {
     }
 }
 
+@Test func previousRecordsSkipUnknownAndExcludeTodayForEachPlan() async throws {
+    let f = try StoreFixture()
+    let plan = try await f.makePlan()
+    let onlyToday = try await f.makePlan(.event)
+    let first = try await f.store.today(at: f.midnight)
+    let skipped = Opportunity(id: "skipped", planID: plan.id, revision: plan.revision, localDay: first.day,
+                              origin: .scheduled, occurredAt: f.midnight, outcome: .skipped)
+    try await f.store.saveOpportunity(skipped, replacing: nil, at: f.midnight)
+    try await f.store.receiveSignal(planID: plan.id, source: .shortcut, at: f.midnight.addingTimeInterval(86400),
+                                    operationID: "pending")
+
+    let now = f.midnight.addingTimeInterval(2 * 86400)
+    try await f.store.recordStarted(planID: plan.id, at: now, operationID: "today")
+    try await f.store.recordStarted(planID: onlyToday.id, at: now, operationID: "only-today")
+    let today = try await f.store.today(at: now)
+    let previous = try await f.store.previousRecords(planIDs: [plan.id, onlyToday.id], before: today.day)
+    #expect(previous == [plan.id: skipped])
+}
+
+@Test(arguments: [0, 60])
+func previousRecordsOrderByOccurrenceThenIDDespiteLaterEdits(_ seconds: Int) async throws {
+    let f = try StoreFixture()
+    let plan = try await f.makePlan(.event)
+    let first = try await f.store.today(at: f.midnight)
+    let a = Opportunity(id: "a", planID: plan.id, revision: plan.revision, localDay: first.day,
+                        origin: .manual, occurredAt: f.midnight.addingTimeInterval(Double(seconds)), outcome: .none)
+    let b = Opportunity(id: "b", planID: plan.id, revision: plan.revision, localDay: first.day,
+                        origin: .manual, occurredAt: f.midnight, outcome: .skipped)
+    try await f.store.saveOpportunity(a, replacing: nil, at: a.occurredAt)
+    try await f.store.saveOpportunity(b, replacing: nil, at: a.occurredAt.addingTimeInterval(60))
+
+    let tomorrow = try await f.store.today(at: f.midnight.addingTimeInterval(86400))
+    let previous = try await f.store.previousRecords(planIDs: [plan.id], before: tomorrow.day)
+    #expect(previous[plan.id]?.id == (seconds == 0 ? b.id : a.id))
+}
+
 @Test(arguments: [CueKind.routine, .time])
 func scheduledStartUpdatesTheConfirmedSignalForThatDay(_ cue: CueKind) async throws {
     let f = try StoreFixture()
