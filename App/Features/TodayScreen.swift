@@ -5,6 +5,7 @@ struct TodayScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorSchemeContrast) private var contrast
     @State private var pendingStarts = Set<String>()
+    @State private var pendingCandidates = Set<String>()
     @State private var expanded = false
     @State private var error: String?
     @State private var feedback = 0
@@ -106,17 +107,7 @@ struct TodayScreen: View {
                     Text("未確認の機会").font(.headline).skeletonInk()
                     ForEach(candidates, id: \.id) { item in
                         if let plan = model.data?.plan(item.planID) {
-                            PaperCard {
-                                Text(item.occurredAt, format: .dateTime.month().day().hour().minute())
-                                    .font(.subheadline).skeletonInk()
-                                Button {
-                                    sheet(.record(plan.id, item, false))
-                                } label: {
-                                    Label("\(plan.content.title)の結果を記録", systemImage: "square.and.pencil")
-                                }
-                                .buttonStyle(HookButton())
-                                .accessibilityIdentifier("today.candidate.\(item.id)")
-                            }
+                            candidate(item, plan: plan)
                         }
                     }
                 }
@@ -126,6 +117,51 @@ struct TodayScreen: View {
                         .id(plan.id)
                 }
             }
+        }
+    }
+
+    private func candidate(_ item: Opportunity, plan: Plan) -> some View {
+        PaperCard {
+            Text(plan.content.title).font(.headline).skeletonInk()
+            Text(item.occurredAt, format: .dateTime.month().day().hour().minute())
+                .font(.subheadline).skeletonInk()
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: Space.small) { candidateActions(item, plan: plan) }
+                    .fixedSize(horizontal: true, vertical: false)
+                VStack(spacing: Space.small) { candidateActions(item, plan: plan) }
+            }
+            .buttonStyle(HookButton())
+            .disabled(pendingCandidates.contains(item.id))
+            Button {
+                sheet(.record(plan.id, item, false))
+            } label: {
+                Label("量やメモを足して記録", systemImage: "square.and.pencil")
+            }
+            .buttonStyle(HookButton())
+            .accessibilityIdentifier("today.candidate.\(item.id)")
+        }
+    }
+
+    @ViewBuilder private func candidateActions(_ item: Opportunity, plan: Plan) -> some View {
+        Button("始めた") { confirm(item, plan: plan, result: .started) }
+            .accessibilityIdentifier("today.candidate.started.\(item.id)")
+        Button("見送り") { confirm(item, plan: plan, result: .skipped) }
+            .accessibilityIdentifier("today.candidate.skipped.\(item.id)")
+        Button("機会なし") { confirm(item, plan: plan, result: .none) }
+            .accessibilityIdentifier("today.candidate.none.\(item.id)")
+    }
+
+    private func confirm(_ item: Opportunity, plan: Plan, result: Outcome) {
+        guard pendingCandidates.insert(item.id).inserted else { return }
+        let version = model.data?.recordVersions[item.id] ?? plan.content
+        Task {
+            defer { pendingCandidates.remove(item.id) }
+            do {
+                let write = try RecordWrite(candidate: item, result: result)
+                let done = try await write.save(in: model, plan: plan, version: version,
+                                                revision: item.revision, original: item)
+                if done { feedback += 1 }
+            } catch { self.error = error.localizedDescription }
         }
     }
 

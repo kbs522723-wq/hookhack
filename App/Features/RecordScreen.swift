@@ -197,50 +197,23 @@ private struct RecordForm: View {
 
     private func save() {
         guard result != .unknown, !saving else { return }
-        let normalized = amount.trimmed.replacingOccurrences(of: Locale.current.decimalSeparator ?? ".", with: ".")
-        let quantity = Double(normalized)
-        if !normalized.isEmpty && !(quantity.map { $0.isFinite && $0 >= 0 } ?? false) {
-            error = "量には0以上の数を入力してください。"
+        let quantity: Double?
+        do {
+            quantity = try RecordWrite.parseAmount(amount)
+        } catch {
+            self.error = error.localizedDescription
             return
         }
         saving = true
         Task {
             defer { saving = false }
             do {
-                let done = try await model.write("record.\(plan.id)") { db, now in
-                    guard let day = LocalDay(now, calendar: model.settings.calendar) else {
-                        throw CocoaError(.coderInvalidValue)
-                    }
-                    var row = original ?? Opportunity(
-                        id: UUID().uuidString, planID: plan.id, revision: revision, localDay: day,
-                        origin: version.cue.kind.hasSchedule ? .scheduled : (fallback ? .fallback : .manual),
-                        occurredAt: now, unit: version.unit
-                    )
-                    row.outcome = result
-                    row.startedAt = result == .started ? (row.startedAt ?? (fromHistory ? row.occurredAt : now)) : nil
-                    row.amount = quantity
-                    if quantity != nil, row.unit == nil { row.unit = version.unit }
-                    row.usedMini = mini
-                    row.usedFallback = fallback
-                    row.prompted = prompted
-                    row.automatic = automatic
-                    row.oldBehavior = oldBehavior
-                    row.substitute = substitute
-                    row.note = note.nonempty
-                    if let completedRunID, let original, let next = handoff.nonempty {
-                        row.updatedAt = now
-                        try await db.saveCompletionRecord(row, replacing: original, handoff: next,
-                                                          runID: completedRunID)
-                    } else if result == .started, !fromHistory, completedRunID == nil, row.localDay == day {
-                        try await db.confirmStart(planID: plan.id, at: now, prompted: prompted,
-                                                  usedMini: mini, usedFallback: fallback, replacing: original,
-                                                  operationID: UUID().uuidString,
-                                                  details: .entry(amount: quantity, unit: row.unit, automatic: automatic,
-                                                                  oldBehavior: oldBehavior, substitute: substitute, note: row.note))
-                    } else {
-                        try await db.saveOpportunity(row, replacing: original, at: now, operationID: UUID().uuidString)
-                    }
-                }
+                let write = RecordWrite(result: result, quantity: quantity, mini: mini, fallback: fallback,
+                                        prompted: prompted, automatic: automatic, oldBehavior: oldBehavior,
+                                        substitute: substitute, note: note)
+                let done = try await write.save(in: model, plan: plan, version: version, revision: revision,
+                                                original: original, fromHistory: fromHistory,
+                                                completedRunID: completedRunID, handoff: handoff)
                 if done { dismiss() }
             } catch { self.error = error.localizedDescription }
         }
