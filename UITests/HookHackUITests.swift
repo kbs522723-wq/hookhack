@@ -26,11 +26,38 @@ final class HookHackUITests: HookHackUITestCase {
         _ = element("editor.action", in: app)
         tap("editor.next", in: app)
         _ = element("editor.summary", in: app)
+        XCTAssertFalse(app.buttons["editor.saveAndRehearse"].exists)
         attachScreenshot(named: "editor-summary")
         tap("editor.close", in: app)
         tap("tab.plans", in: app)
         _ = first(app, prefix: "plans.detail.")
         attachScreenshot(named: "plans")
+    }
+
+    @MainActor
+    func testRehearsalFromDetailLeavesTodayResultUnchanged() {
+        let app = launch(seed: "sample")
+        let card = first(app, prefix: "today.detail.")
+        XCTAssertTrue(card.label.contains("読書"))
+        let id = String(card.identifier.dropFirst("today.detail.".count))
+        let result = element("today.result.\(id)", in: app)
+        waitForLabel("未記録", on: result)
+        let before = result.label
+
+        card.tap()
+        let sentence = element("detail.sentence", in: app).label
+        tap("detail.rehearse", in: app)
+        XCTAssertEqual(element("rehearsal.cue", in: app).label, "夕食の食器を下げたら")
+        tap("rehearsal.imagined", in: app)
+        XCTAssertEqual(element("rehearsal.action", in: app).label, "しおりのページを開く")
+        tap("rehearsal.tried", in: app)
+        XCTAssertEqual(element("rehearsal.done", in: app).label, "予行を終えた。この予行は記録に入りません。")
+        tap("rehearsal.close", in: app)
+
+        XCTAssertEqual(element("detail.sentence", in: app).label, sentence)
+        XCTAssertTrue(element("detail.rehearse", in: app).isHittable)
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertEqual(element("today.result.\(id)", in: app).label, before)
     }
 
     @MainActor
@@ -104,15 +131,7 @@ final class HookHackUITests: HookHackUITestCase {
         tap("tab.today", in: app)
         _ = element("today.create.build", in: app)
         attachScreenshot(named: "today-empty")
-        tap("today.create.build", in: app)
-        let cue = element("editor.cue", in: app)
-        cue.tap()
-        cue.typeText("After dinner")
-        tap("editor.next", in: app)
-        let action = element("editor.action", in: app)
-        action.tap()
-        action.typeText("Open book")
-        tap("editor.next", in: app)
+        enterBuildPlan(in: app)
         let summary = element("editor.summary", in: app)
         XCTAssertTrue(summary.label.contains("After dinner"))
         XCTAssertTrue(summary.label.contains("Open book"))
@@ -129,6 +148,32 @@ final class HookHackUITests: HookHackUITestCase {
         waitForLabel("今日の予定はない", on: element("today.empty", in: app))
         tap("today.showPlans", in: app)
         _ = element("plans.detail.\(planID)", in: app)
+    }
+
+    @MainActor
+    func testSaveAndRehearseThenCloseFromToolbar() {
+        let app = launch(seed: "empty")
+        enterBuildPlan(in: app)
+        tap("editor.saveAndRehearse", in: app)
+        XCTAssertEqual(element("rehearsal.cue", in: app).label, "After dinner")
+        tap("rehearsal.sheetClose", in: app)
+        let created = first(app, prefix: "today.detail.")
+        XCTAssertTrue(created.isHittable)
+        XCTAssertTrue(created.label.contains("After dinner"))
+        XCTAssertTrue(created.label.contains("Open book"))
+    }
+
+    @MainActor
+    private func enterBuildPlan(in app: XCUIApplication) {
+        tap("today.create.build", in: app)
+        let cue = element("editor.cue", in: app)
+        cue.tap()
+        cue.typeText("After dinner")
+        tap("editor.next", in: app)
+        let action = element("editor.action", in: app)
+        action.tap()
+        action.typeText("Open book")
+        tap("editor.next", in: app)
     }
 
     @MainActor
@@ -171,6 +216,7 @@ final class HookHackUITests: HookHackUITestCase {
         finding.tap()
         _ = element("editor.cue", in: app)
         _ = element("editor.save", in: app)
+        XCTAssertFalse(app.buttons["editor.saveAndRehearse"].exists)
         tap("editor.close", in: app)
         let reflection = scrollTo("review.reflect.\(plan)", inside: "review.scroll", in: app)
         reflection.tap()

@@ -12,6 +12,7 @@ struct EditorScreen: View {
     @State private var step: EditorStep = .cue
     @State private var expanded = false
     @State private var saving = false
+    @State private var rehearsal: PlanContent?
     @State private var error: String?
     @FocusState private var focused: Bool
     let plan: Plan?
@@ -25,8 +26,16 @@ struct EditorScreen: View {
     }
 
     var body: some View {
+        if let rehearsal {
+            RehearsalView(content: rehearsal) { dismiss() }
+        } else {
+            editor
+        }
+    }
+
+    private var editor: some View {
         let missing = plan.map { model.data?.plan($0.id) == nil } ?? false
-        ScreenState(key: reviewField == nil ? "editor-\(step.rawValue)" : "editor-finding", empty: missing) {
+        return ScreenState(key: reviewField == nil ? "editor-\(step.rawValue)" : "editor-finding", empty: missing) {
             fields($draft)
         } placeholder: { fields(.constant(plan?.content ?? Fixture.reading.content)) } emptyView: {
             PageColumn { EmptyMessage(title: "計画が見つかりません", symbol: "list.bullet") }
@@ -90,6 +99,10 @@ struct EditorScreen: View {
             .accessibilityIdentifier("editor.options")
             Button("保存") { save() }.buttonStyle(HookButton(primary: true))
                 .disabled(saving).accessibilityIdentifier("editor.save")
+            if plan == nil {
+                Button("保存して試す") { save(rehearse: true) }.buttonStyle(HookButton())
+                    .disabled(saving).accessibilityIdentifier("editor.saveAndRehearse")
+            }
         }
     }
 
@@ -106,7 +119,7 @@ struct EditorScreen: View {
         withAnimation(reduced ? Motion.fade : Motion.quiet) { step = next }
     }
 
-    private func save() {
+    private func save(rehearse: Bool = false) {
         guard !saving else { return }
         var content = draft
         content.cue.text = content.cue.text.trimmed
@@ -155,7 +168,12 @@ struct EditorScreen: View {
                         try await db.createPlan(content, at: date)
                     }
                 }
-                if done { dismiss() }
+                guard done else { return }
+                if rehearse {
+                    rehearsal = content
+                } else {
+                    dismiss()
+                }
             } catch { self.error = error.localizedDescription }
         }
     }

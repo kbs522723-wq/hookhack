@@ -43,11 +43,6 @@ struct DetailScreen: View {
             Button("削除する", role: .destructive) { remove() }.accessibilityIdentifier("detail.confirmDelete")
             Button("キャンセル", role: .cancel) {}
         }
-        .alert("試す", isPresented: $rehearsing, presenting: plan) { _ in
-            Button("予行を終える") {}.accessibilityIdentifier("detail.endRehearsal")
-        } message: { plan in
-            Text("\(plan.content.sentence)\n\nこの予行は記録に入りません。")
-        }
         .operationAlert($error)
     }
 
@@ -109,6 +104,11 @@ struct DetailScreen: View {
                 .accessibilityIdentifier("detail.status")
             Button("削除") { deleting = true }.buttonStyle(HookButton())
                 .accessibilityIdentifier("detail.delete")
+        }
+        .sheet(isPresented: $rehearsing) {
+            NavigationStack {
+                RehearsalView(content: plan.content) { rehearsing = false }
+            }
         }
     }
 
