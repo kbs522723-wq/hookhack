@@ -57,7 +57,8 @@ extension HookStore {
         }
     }
 
-    func metrics(for plan: Plan, in week: WeekRange, records: [Opportunity]) throws -> WeeklyMetrics {
+    func metrics(for plan: Plan, in week: WeekRange, records: [Opportunity],
+                 calendar: Calendar = .current) throws -> WeeklyMetrics {
         let history = try revisionsByDay(planID: plan.id, in: week)
         let days = Schedule.days(in: week) { history[$0]?.activeContent }
         let scheduled = history.values.contains { $0.activeContent?.cue.kind.hasSchedule == true }
@@ -66,7 +67,7 @@ extension HookStore {
             historical.content = content
         }
         return WeeklyMetrics.calculate(for: historical, in: week, scheduledDays: days,
-                                       hadScheduledContent: scheduled, opportunities: records)
+                                       hadScheduledContent: scheduled, opportunities: records, calendar: calendar)
     }
 
     func reviews(at date: Date, calendar: Calendar) throws -> [PlanReview] {
@@ -79,7 +80,7 @@ extension HookStore {
         return try plans().filter { $0.status != .archived }.map { plan in
             let records = try recordsWithUnits(rows[plan.id] ?? [], plan: plan)
             let summaries = try weeks.map { week in
-                let metrics = try self.metrics(for: plan, in: week, records: records)
+                let metrics = try self.metrics(for: plan, in: week, records: records, calendar: calendar)
                 return try ReviewWeek(range: week, metrics: metrics, reflection: reflection(planID: plan.id, weekStart: week.start))
             }
             return PlanReview(plan: plan, weeks: summaries)
@@ -90,6 +91,12 @@ extension HookStore {
 extension ArraySlice where Element == ReviewWeek {
     func total(_ key: KeyPath<WeeklyMetrics, Int>) -> Int {
         reduce(0) { $0 + $1.metrics[keyPath: key] }
+    }
+
+    func replacementBreakdown() -> ReplacementBreakdown {
+        reduce(into: ReplacementBreakdown()) { result, week in
+            result.merge(week.metrics.replacementBreakdown)
+        }
     }
 
     func finding(reminders: Bool) -> Finding {

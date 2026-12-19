@@ -28,7 +28,10 @@ struct ReviewCard: View {
             .accessibilityValue(expanded ? "割合を表示中" : "割合を表示")
             .accessibilityIdentifier("review.row.\(plan.id)")
 
-            if expanded { details }
+            if expanded {
+                details
+                if plan.kind == .replace { replacementDetails }
+            }
 
             let columns = Array(repeating: GridItem(.flexible(), alignment: .topLeading), count: typeSize.isAccessibilitySize ? 1 : 2)
             LazyVGrid(columns: columns, alignment: .leading, spacing: Space.small) {
@@ -143,6 +146,58 @@ struct ReviewCard: View {
         guard denominator > 0 else { return Text("\(label)　記録なし") }
         let rate = (Double(value) / Double(denominator)).formatted(.percent.precision(.fractionLength(0)))
         return Text("\(label)　\(meaning)\(denominator)回中\(value)回（\(rate)）")
+    }
+
+    @ViewBuilder private var replacementDetails: some View {
+        let breakdown = weeks.replacementBreakdown()
+        if breakdown.recordCount >= 3 {
+            VStack(alignment: .leading, spacing: Space.small) {
+                Text("和らげたいもの別").font(.subheadline.weight(.medium)).skeletonInk()
+                ForEach(breakdown.sortedReliefs, id: \.key) { row in
+                    breakdownRow(row.key.isEmpty ? "選ばなかった" : row.key, row.value)
+                }
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("review.relief.\(plan.id)")
+
+            VStack(alignment: .leading, spacing: Space.small) {
+                Text("時間帯別").font(.subheadline.weight(.medium)).skeletonInk()
+                ForEach(TimeBand.allCases, id: \.self) { band in
+                    if let counts = breakdown.byBand[band], counts.total > 0 {
+                        breakdownRow(band.title, counts)
+                    }
+                }
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("review.band.\(plan.id)")
+        }
+    }
+
+    private func breakdownRow(_ label: String, _ counts: ReplacementCounts) -> some View {
+        VStack(alignment: .leading, spacing: Space.tiny) {
+            Text(label).font(.caption)
+            if typeSize.isAccessibilitySize {
+                Text("元の行動 \(counts.oldBehavior)回")
+                Text("代わり \(counts.substitute)回")
+                Text("控えた \(counts.refrained)回")
+            } else {
+                Text("元の行動 \(counts.oldBehavior)回・代わり \(counts.substitute)回・控えた \(counts.refrained)回")
+            }
+        }
+        .font(.subheadline).monospacedDigit().skeletonInk()
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private extension TimeBand {
+    var title: String {
+        switch self {
+        case .morning: "朝"
+        case .midday: "昼"
+        case .evening: "夜"
+        case .lateNight: "深夜"
+        }
     }
 }
 

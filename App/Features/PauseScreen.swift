@@ -48,7 +48,7 @@ struct PauseScreen: View {
                                 .font(.subheadline).skeletonInk().accessibilityIdentifier("pause.enjoyment")
                         }
                     }
-                    reliefOptions
+                    reliefOptions(for: plan)
                     Spacer(minLength: 0)
                     VStack(spacing: Space.small) {
                         Button { save(.substitute, plan: plan) } label: {
@@ -73,13 +73,17 @@ struct PauseScreen: View {
         }
     }
 
-    private var reliefOptions: some View {
+    private func reliefOptions(for plan: Plan) -> some View {
+        var options = ["退屈", "不安", "行き詰まり", "疲れ", "なんとなく"]
+        if let custom = plan.content.relief, !custom.isEmpty, !options.contains(custom) {
+            options.insert(custom, at: 0)
+        }
         let column = GridItem(textSize.isAccessibilitySize ? .flexible() : .adaptive(minimum: 112),
                               spacing: Space.small, alignment: .leading)
         return VStack(alignment: .leading, spacing: Space.small) {
             Text("いま和らげたいもの（任意）").font(.headline).skeletonInk()
             LazyVGrid(columns: [column], alignment: .leading, spacing: Space.small) {
-                ForEach(["退屈", "不安", "行き詰まり", "疲れ", "なんとなく"], id: \.self) { tag in
+                ForEach(options, id: \.self) { tag in
                     Choice(title: tag, selected: relief == tag) { relief = relief == tag ? nil : tag }
                         .accessibilityIdentifier("pause.relief.\(tag)")
                 }

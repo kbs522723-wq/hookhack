@@ -4,6 +4,61 @@ public struct ReplacementCounts: Equatable, Sendable {
     public fileprivate(set) var oldBehavior = 0
     public fileprivate(set) var substitute = 0
     public fileprivate(set) var both = 0
+    public fileprivate(set) var refrained = 0
+    public var total: Int { oldBehavior + substitute + refrained }
+
+    fileprivate mutating func add(_ other: Self) {
+        oldBehavior += other.oldBehavior
+        substitute += other.substitute
+        both += other.both
+        refrained += other.refrained
+    }
+}
+
+public enum TimeBand: CaseIterable, Hashable, Sendable {
+    case morning, midday, evening, lateNight
+
+    fileprivate init(hour: Int) {
+        switch hour {
+        case 5..<11: self = .morning
+        case 11..<17: self = .midday
+        case 17..<23: self = .evening
+        default: self = .lateNight
+        }
+    }
+}
+
+public struct ReplacementBreakdown: Equatable, Sendable {
+    public private(set) var recordCount = 0
+    public private(set) var byRelief: [String: ReplacementCounts] = [:]
+    public private(set) var byBand: [TimeBand: ReplacementCounts] = [:]
+
+    public init() {}
+
+    public var sortedReliefs: [(key: String, value: ReplacementCounts)] {
+        byRelief.sorted { lhs, rhs in
+            if lhs.key.isEmpty != rhs.key.isEmpty { return rhs.key.isEmpty }
+            if lhs.value.total != rhs.value.total { return lhs.value.total > rhs.value.total }
+            return lhs.key < rhs.key
+        }
+    }
+
+    fileprivate mutating func add(_ counts: ReplacementCounts, relief: String, band: TimeBand) {
+        // 元の行動と代わりが両方あっても、表示条件では1件と数える。
+        recordCount += 1
+        byRelief[relief, default: ReplacementCounts()].add(counts)
+        byBand[band, default: ReplacementCounts()].add(counts)
+    }
+
+    public mutating func merge(_ other: Self) {
+        recordCount += other.recordCount
+        for (tag, counts) in other.byRelief {
+            byRelief[tag, default: ReplacementCounts()].add(counts)
+        }
+        for (band, counts) in other.byBand {
+            byBand[band, default: ReplacementCounts()].add(counts)
+        }
+    }
 }
 
 public struct UnitAmount: Equatable, Sendable {
@@ -26,11 +81,13 @@ public struct WeeklyMetrics: Equatable, Sendable {
     public private(set) var didNotReturn = 0
     public private(set) var pending = 0
     public private(set) var replacement: ReplacementCounts?
+    public private(set) var replacementBreakdown = ReplacementBreakdown()
     public private(set) var automaticity: [Automaticity: Int] = [:]
 
     // 翌週以降も渡す。見送りとの組は、その見送りの週に帰属する。
     public static func calculate(for plan: Plan, in week: WeekRange, scheduledDays: [LocalDay],
-                                 hadScheduledContent: Bool = false, opportunities: [Opportunity]) -> Self {
+                                 hadScheduledContent: Bool = false, opportunities: [Opportunity],
+                                 calendar: Calendar = .current) -> Self {
         let scheduled = Set(scheduledDays.filter(week.contains))
         var result = Self()
         if hadScheduledContent || !scheduled.isEmpty {
@@ -44,7 +101,7 @@ public struct WeeklyMetrics: Equatable, Sendable {
         var nextConfirmed: Outcome?
         for record in records.reversed() {
             if week.contains(record.localDay) {
-                result.count(record, nextConfirmed: nextConfirmed)
+                result.count(record, nextConfirmed: nextConfirmed, calendar: calendar)
             }
             if record.outcome == .started || record.outcome == .skipped {
                 nextConfirmed = record.outcome
@@ -53,7 +110,7 @@ public struct WeeklyMetrics: Equatable, Sendable {
         return result
     }
 
-    private mutating func count(_ record: Opportunity, nextConfirmed: Outcome?) {
+    private mutating func count(_ record: Opportunity, nextConfirmed: Outcome?, calendar: Calendar) {
         switch record.outcome {
         case .started:
             started += 1
@@ -79,9 +136,18 @@ public struct WeeklyMetrics: Equatable, Sendable {
         if let automatic = record.automatic {
             automaticity[automatic, default: 0] += 1
         }
-        if record.oldBehavior == .yes { replacement?.oldBehavior += 1 }
-        if record.substitute == .yes { replacement?.substitute += 1 }
-        if record.oldBehavior == .yes && record.substitute == .yes { replacement?.both += 1 }
+        guard replacement != nil else { return }
+        var counts = ReplacementCounts()
+        if record.oldBehavior == .yes { counts.oldBehavior = 1 }
+        if record.substitute == .yes { counts.substitute = 1 }
+        if record.oldBehavior == .yes && record.substitute == .yes { counts.both = 1 }
+        if record.outcome == .started && record.oldBehavior == .no && record.substitute != .yes {
+            counts.refrained = 1
+        }
+        guard counts.total > 0 else { return }
+        replacement?.add(counts)
+        let band = TimeBand(hour: calendar.component(.hour, from: record.occurredAt))
+        replacementBreakdown.add(counts, relief: record.reliefTag ?? "", band: band)
     }
 }
 
