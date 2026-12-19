@@ -3,7 +3,7 @@ import HookHackCore
 
 nonisolated enum HookRecipe: String, CaseIterable, Hashable {
     case manual, widget, control, siri, time, live
-    case appOpened, charger, arrival, nfc, alarm, focus, bluetooth, workout, incoming
+    case appOpened, grayscale, chargeElsewhere, charger, arrival, nfc, alarm, focus, bluetooth, workout, incoming
     case screenTime, nativeSensors
 
     var source: HookSource? {
@@ -13,8 +13,9 @@ nonisolated enum HookRecipe: String, CaseIterable, Hashable {
         case .control: .control
         case .time: .notification
         case .live: .liveActivity
-        case .screenTime, .nativeSensors: nil
-        default: .shortcut
+        case .chargeElsewhere, .screenTime, .nativeSensors: nil
+        case .siri, .appOpened, .grayscale, .charger, .arrival, .nfc, .alarm, .focus, .bluetooth, .workout, .incoming:
+            .shortcut
         }
     }
 
@@ -27,6 +28,8 @@ nonisolated enum HookRecipe: String, CaseIterable, Hashable {
         case .time: "時刻の通知"
         case .live: "実行中の儀式"
         case .appOpened: "動画やSNSを開いた"
+        case .grayscale: "開いたら画面を白黒にする"
+        case .chargeElsewhere: "寝る前は充電場所を移す"
         case .charger: "寝る前に充電した"
         case .arrival: "帰宅した、職場に着いた"
         case .nfc: "タグにかざした"
@@ -51,7 +54,8 @@ nonisolated enum HookRecipe: String, CaseIterable, Hashable {
         case .bluetooth: "「Bluetooth」か「CarPlay」で接続先を選ぶ"
         case .workout: "「Apple Watchワークアウト」で終了時を選ぶ"
         case .incoming: "「通知」で対象を選ぶ（iOS 27以降）"
-        default: nil
+        case .manual, .widget, .control, .siri, .time, .live, .grayscale, .chargeElsewhere, .screenTime, .nativeSensors:
+            nil
         }
     }
 
@@ -61,10 +65,14 @@ nonisolated enum HookRecipe: String, CaseIterable, Hashable {
         case .nativeSensors: return "次の版で対応予定。場所やタグはShortcutsの出来事でもつなげられます。"
         case .live where plan.kind != .ritual: return "儀式の計画で使えます。"
         case .time where plan.content.cue.kind != .time: return "きっかけが「時刻」の計画で使えます。"
+        case .grayscale where !plan.content.strategies.contains(.friction):
+            return "使う方法に「手に取りにくくする」を選んだ計画で使えます。"
         case .incoming:
             if #available(iOS 27.0, *) { return nil }
             return "通知を条件にするにはiOS 27以降が必要です。"
-        default: return nil
+        case .manual, .widget, .control, .siri, .time, .live, .appOpened, .grayscale, .chargeElsewhere,
+             .charger, .arrival, .nfc, .alarm, .focus, .bluetooth, .workout:
+            return nil
         }
     }
 
@@ -90,6 +98,19 @@ nonisolated enum HookRecipe: String, CaseIterable, Hashable {
         case .time: return ["計画の編集で、きっかけの種類を「時刻」にして時刻を入力する",
                             "通知を「毎回」または「間引く」にして、通知を許可する"]
         case .live: return ["儀式を始める", "ロック画面で今の手順と残り時間を見る"]
+        case .grayscale:
+            return [
+                "設定の「アクセシビリティ」→「画面表示とテキストサイズ」→「カラーフィルタ」で「グレイスケール」を選び、カラーフィルタはオフに戻しておく",
+                "Shortcutsの「オートメーション」で「アプリ」を選び、対象のアプリを「開いている」ときにする",
+                "操作に「カラーフィルタを設定」を足してオンにし、続けてフックハックの「1拍おく」を足して、計画に「\(plan.content.title)」を選ぶ",
+                "同じ形で、対象のアプリを「閉じている」ときに「カラーフィルタを設定」をオフにするオートメーションを作る"
+            ]
+        case .chargeElsewhere:
+            return [
+                "充電器を、寝る場所から手の届かない所に置く",
+                "計画の編集で、環境の準備に置き場所を書いておく",
+                "寝る前に充電したときに「1拍おく」を開くなら、「寝る前に充電した」のレシピも使う"
+            ]
         default: return []
         }
     }
@@ -103,18 +124,21 @@ nonisolated enum HookRecipe: String, CaseIterable, Hashable {
         case .siri: return "Shortcutsで作成したショートカットを削除する。"
         case .time: return "計画の編集で通知を「オフ」にする。"
         case .live: return "儀式を終えるか、設定でライブアクティビティをオフにする。"
+        case .grayscale: return "2つのオートメーションを削除し、カラーフィルタをオフにする。"
+        case .chargeElsewhere: return "充電器を元の場所に戻す。"
         default: return ""
         }
     }
 
     static func ordered(for kind: PlanKind) -> [Self] {
+        let replaceOnly: [Self] = [.grayscale, .chargeElsewhere]
         let first: [Self]
         switch kind {
         case .build: first = [.manual, .nfc, .arrival, .widget, .focus, .bluetooth, .workout]
-        case .replace: first = [.appOpened, .control, .manual, .incoming]
+        case .replace: first = [.appOpened] + replaceOnly + [.control, .manual, .incoming]
         case .ritual: first = [.charger, .alarm, .live, .time, .focus]
         }
-        return first + allCases.filter { !first.contains($0) }
+        return first + allCases.filter { !first.contains($0) && !replaceOnly.contains($0) }
     }
 }
 
