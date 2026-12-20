@@ -72,8 +72,13 @@ final class HookHackUITests: HookHackUITestCase {
         XCTAssertTrue(reading.waitForExistence(timeout: 30))
         reading.tap()
         scrollTo("detail.edit", inside: "detail.scroll", in: app).tap()
-        tap("editor.nextPlan", in: app)
-        _ = element("editor.nextPlan.none", in: app)
+        // 見出しではなく、メニューのボタンそのものを押す。
+        let menu = app.buttons["editor.nextPlan"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 30))
+        menu.tap()
+        XCTAssertTrue(app.buttons["editor.nextPlan.none"].waitForExistence(timeout: 10),
+                      "続ける計画のメニューが開かない: " + app.debugDescription.prefix(6000)
+                        .replacingOccurrences(of: "\n", with: " ⏎ "))
         let choice = app.descendants(matching: .any).matching(NSPredicate(
             format: "identifier BEGINSWITH %@ AND label == %@", "editor.nextPlan.", "寝る準備"
         )).firstMatch

@@ -134,7 +134,10 @@ struct EditorScreen: View {
         let choices = nextPlanChoices
         // 読み込んだ輪の先も、選び直すまでは現在の値を表示する。
         let selected = selection.wrappedValue.flatMap { model.data?.plan($0) }
-        return LabeledContent("続ける計画") {
+        // 試験が押す位置をメニューのボタンに合わせるため、見出しとメニューを別の要素に分ける。
+        return HStack {
+            Text("続ける計画")
+            Spacer(minLength: Space.small)
             Menu(selected?.content.title ?? "なし") {
                 Button("なし") { selection.wrappedValue = nil }
                     .accessibilityIdentifier("editor.nextPlan.none")
