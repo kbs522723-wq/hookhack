@@ -96,6 +96,11 @@ nonisolated enum BreakReminder: Equatable, Sendable {
         content.userInfo = ["run": runID, "minutes": duration.rawValue, "fire": fire.timeIntervalSince1970]
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: interval, repeats: false)
         try await center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
+        // 予約のあいだにロック画面などから再開・終了されていたら、いま足した予約を取り消す。
+        guard try await store.ongoingRuns().contains(where: { $0.id == runID && $0.state == .paused }) else {
+            cancel([id])
+            return .off
+        }
         return .scheduled(duration, fire)
     }
     #endif
