@@ -74,7 +74,7 @@ struct PauseScreen: View {
     }
 
     private func reliefOptions(for plan: Plan) -> some View {
-        var options = ["退屈", "不安", "行き詰まり", "疲れ", "なんとなく"]
+        var options = PlanContent.reliefOptions
         if let custom = plan.content.relief, !custom.isEmpty, !options.contains(custom) {
             options.insert(custom, at: 0)
         }

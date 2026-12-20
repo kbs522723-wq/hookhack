@@ -1,6 +1,8 @@
 import Foundation
 
 public struct PlanContent: Codable, Equatable, Sendable {
+    public static let reliefOptions = ["退屈", "不安", "行き詰まり", "疲れ", "なんとなく"]
+
     public var title: String
     public var kind: PlanKind
     public var cue: Cue

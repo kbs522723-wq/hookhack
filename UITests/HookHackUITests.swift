@@ -151,6 +151,20 @@ final class HookHackUITests: HookHackUITestCase {
     }
 
     @MainActor
+    func testMorningWorkTemplateFillsCueFromPlans() {
+        let app = launch(seed: "empty")
+        tap("tab.plans", in: app)
+        tap("plans.add", in: app)
+        tap("plans.new.build", in: app)
+        tap("editor.template", in: app)
+        tap("editor.template.morningWork", in: app)
+        let cue = element("editor.cue", in: app)
+        let filled = expectation(for: NSPredicate(format: "value == %@", "席に着いてパソコンを開いたら"),
+                                 evaluatedWith: cue)
+        wait(for: [filled], timeout: 10)
+    }
+
+    @MainActor
     func testSaveAndRehearseThenCloseFromToolbar() {
         let app = launch(seed: "empty")
         enterBuildPlan(in: app)

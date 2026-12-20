@@ -9,20 +9,25 @@ struct EditorScreen: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.hookReduceMotion) private var reduced
     @State private var draft: PlanContent
+    @State private var pendingTemplate: PlanTemplate?
+    @State private var usedTemplate = false
     @State private var step: EditorStep = .cue
     @State private var expanded = false
     @State private var saving = false
     @State private var rehearsal: PlanContent?
     @State private var error: String?
     @FocusState private var focused: Bool
+    private let initialDraft: PlanContent
     let plan: Plan?
     let reviewField: ReviewEditField?
 
     init(kind: PlanKind, plan: Plan?, reviewField: ReviewEditField? = nil, defaultReminder: ReminderMode = .off) {
         self.plan = plan
         self.reviewField = reviewField
-        _draft = State(initialValue: plan?.content ?? PlanContent(title: "", kind: kind, cue: Cue(),
-                                                                  firstAction: "", reminder: defaultReminder))
+        let initial = plan?.content ?? PlanContent(title: "", kind: kind, cue: Cue(),
+                                                   firstAction: "", reminder: defaultReminder)
+        initialDraft = initial
+        _draft = State(initialValue: initial)
     }
 
     var body: some View {
@@ -74,6 +79,13 @@ struct EditorScreen: View {
     }
 
     @ViewBuilder private func wizard(_ value: Binding<PlanContent>) -> some View {
+        if plan == nil, step == .cue {
+            templateMenu
+        }
+        if usedTemplate {
+            Text("ひな形を入れた。自分の場面に合わせて書き換える")
+                .font(.footnote).foregroundStyle(.secondary).skeletonInk()
+        }
         switch step {
         case .cue:
             HookField(title: "きっかけ", text: value.cue.text, prompt: "夕食の食器を下げたら", id: "editor.cue")
@@ -104,6 +116,37 @@ struct EditorScreen: View {
                     .disabled(saving).accessibilityIdentifier("editor.saveAndRehearse")
             }
         }
+    }
+
+    @ViewBuilder private var templateMenu: some View {
+        let templates = PlanTemplate.all.filter { $0.kind == initialDraft.kind }
+        if !templates.isEmpty {
+            Menu("ひな形から入れる") {
+                ForEach(templates) { template in
+                    Button(template.heading) {
+                        if draft == initialDraft {
+                            applyTemplate(template)
+                        } else {
+                            pendingTemplate = template
+                        }
+                    }
+                    .accessibilityIdentifier("editor.template.\(template.id)")
+                }
+            }
+            .frame(minHeight: Space.hit)
+            .accessibilityIdentifier("editor.template")
+            .confirmationDialog("", isPresented: Binding(
+                get: { pendingTemplate != nil }, set: { if !$0 { pendingTemplate = nil } }
+            ), titleVisibility: .hidden, presenting: pendingTemplate) { template in
+                Button("入力した内容をひな形で置き換える", role: .destructive) { applyTemplate(template) }
+                Button("置き換えない", role: .cancel) {}
+            }
+        }
+    }
+
+    private func applyTemplate(_ template: PlanTemplate) {
+        draft = template.draft(defaultReminder: initialDraft.reminder)
+        usedTemplate = true
     }
 
     private func next(disabled: Bool, to step: EditorStep) -> some View {
