@@ -422,11 +422,23 @@ final class HookHackUITests: HookHackUITestCase {
         let app = launch(seed: "sample", extra: ["-pendingRoute", "ritual"])
         waitForLabel("明かりを落とす", on: element("ritual.step", in: app))
         tap("ritual.more", in: app)
-        tap("ritual.scratch", in: app)
-        // 出ないときは、シートが出ていないのか中身が読めていないのかを、ログで見分けられるようにする。
-        XCTAssertTrue(app.buttons["scratch.close"].waitForExistence(timeout: 30),
-                      "脱線メモのシートが出ない: " + app.debugDescription.prefix(6000)
-                        .replacingOccurrences(of: "\n", with: " ⏎ "))
+        // メニューは「…」から広がって現れる。広がり終える前に押すと、項目の外に当たることがある。
+        let item = app.buttons["ritual.scratch"]
+        let ready = NSPredicate(format: "exists == true AND hittable == true")
+        wait(for: [expectation(for: ready, evaluatedWith: item)], timeout: 20)
+        Thread.sleep(forTimeInterval: 1)
+        item.tap()
+        if !app.buttons["scratch.close"].waitForExistence(timeout: 20) {
+            // ログの1行は4000字ほどで切れる。画面の木をそのまま出さず、見分けに要る値だけを出す。
+            let step = app.descendants(matching: .any)["ritual.step"]
+            let today = app.descendants(matching: .any)["today.date"]
+            XCTFail("脱線メモのシートが出ない: menuOpen=\(item.exists)"
+                    + " ritualHittable=\(step.exists && step.isHittable)"
+                    + " todayHittable=\(today.exists && today.isHittable)"
+                    + " scratchSkeleton=\(app.descendants(matching: .any)["skeleton.scratch-notes"].exists)"
+                    + " " + screenSummary(app))
+            return
+        }
         let field = element("scratch.text", in: app)
         field.tap()
         field.typeText("Buy milk\n")
@@ -565,6 +577,24 @@ class HookHackUITestCase: XCTestCase {
         }
         XCTAssertTrue(item.isHittable, id)
         return item
+    }
+
+    /// 失敗の報告用に、いまの画面にある見出しと識別子を短く並べる。UUID の部分は「*」にまとめる。
+    @MainActor
+    func screenSummary(_ app: XCUIApplication) -> String {
+        var ids: [String] = []
+        for line in app.debugDescription.split(separator: "\n") {
+            guard let start = line.range(of: "identifier: '") else { continue }
+            let rest = line[start.upperBound...]
+            guard let end = rest.firstIndex(of: "'") else { continue }
+            var id = String(rest[..<end])
+            if let dot = id.lastIndex(of: "."), id.distance(from: id.index(after: dot), to: id.endIndex) == 36 {
+                id = String(id[..<dot]) + ".*"
+            }
+            if !ids.contains(id) { ids.append(id) }
+        }
+        let bars = app.navigationBars.allElementsBoundByIndex.map(\.identifier)
+        return String(("bars=\(bars) ids=" + ids.joined(separator: ",")).prefix(3000))
     }
 
     @MainActor
