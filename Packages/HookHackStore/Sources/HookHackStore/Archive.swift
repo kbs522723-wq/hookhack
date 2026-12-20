@@ -117,7 +117,8 @@ private struct StoreArchive: Codable {
             try db.insert(item)
             if item.stepElapsedAtUpdate == nil, let elapsed = elapsedByRun?[item.id] {
                 try db.execute("UPDATE ritual_run SET results = ? WHERE id = ?",
-                               [try .json(StoredStepResults(steps: item.results, elapsed: elapsed)), .text(item.id)])
+                               [try .json(StoredStepResults(steps: item.results, elapsed: elapsed, returnNote: item.returnNote)),
+                                .text(item.id)])
             }
         }
         for item in reflections { try db.insert(item) }

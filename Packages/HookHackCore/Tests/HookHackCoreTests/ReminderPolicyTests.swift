@@ -2,6 +2,15 @@ import Foundation
 import HookHackCore
 import Testing
 
+@Test func breakReminderUsesTheSelectionTimeAndRunIdentity() {
+    let selection = Date(timeIntervalSinceReferenceDate: 123.5)
+    #expect(RitualBreak.five.fireDate(from: selection) == selection + 300)
+    #expect(RitualBreak.ten.fireDate(from: selection) == selection + 600)
+    #expect(RitualBreak.fifteen.fireDate(from: selection) == selection + 900)
+    #expect(RitualBreak.category == "hook.break")
+    #expect(RitualBreak.identifier(for: "abc") == "hook.break.abc")
+}
+
 @Test func laterIsAvailableOnceOnTheNotificationDay() throws {
     let f = try CoreFixture()
     var plan = f.plan(cue: Cue(kind: .time, time: "08:00"))
@@ -49,6 +58,11 @@ func yesterdayNotificationRecordsOnlyOnAnUnconfirmedResponseDay(_ action: Remind
     let original = PlannedNotification(planID: later.planID, day: later.day, date: f.monday)
     let replaced = NotificationSchedule.reservations(regular: [original] + regular, deferred: [later])
     #expect(replaced == kept)
+    let withBreaks = NotificationSchedule.reservations(regular: regular, deferred: [later], pendingBreaks: 2)
+    #expect(withBreaks == Array(kept.dropLast(2)))
+    let full = NotificationSchedule.reservations(regular: regular, deferred: [later],
+                                                 pendingBreaks: NotificationSchedule.limit + 1)
+    #expect(full.isEmpty)
 }
 
 @Test(arguments: [false, true])

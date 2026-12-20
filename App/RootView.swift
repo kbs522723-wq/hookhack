@@ -173,20 +173,26 @@ struct RootView: View {
     private func takePendingRoute() -> Bool {
         // 行き先は、取り出すと保存先から消える。リンクが待っている読み取りより古いデータでは、取り出さない。
         guard freshEnough, scene == .active, let data = model.data,
-              let route = PendingRoute.take(from: HookPreferences.defaults(model.settings)),
-              let plan = data.plan(route.planID) else { return false }
+              let route = PendingRoute.take(from: HookPreferences.defaults(model.settings)) else { return false }
+        if let runID = route.runID {
+            guard data.ongoingRuns.contains(where: {
+                $0.id == runID && $0.planID == route.planID && $0.state == .paused
+            }) else { return false }
+        } else if data.plan(route.planID) == nil {
+            return false
+        }
         // 通知やショートカットが決めた行き先を優先し、同じときに届いたウィジェットのリンクは捨てる。
         routeWon = true
         linkAfterRead = nil
         recordRequest = nil
         checkedRestoration = true
         tab = .today
-        todayPlanID = route.kind == .today ? plan.id : nil
+        todayPlanID = route.kind == .today ? route.planID : nil
         routeSession = route.id
         switch route.kind {
         case .today: action = nil
-        case .pause: action = .pause(plan.id)
-        case .ritual: action = .ritual(plan.id, nil)
+        case .pause: action = .pause(route.planID)
+        case .ritual: action = .ritual(route.planID, route.runID)
         }
         return true
     }

@@ -1,6 +1,29 @@
+import Foundation
 import XCTest
 
 final class RitualPauseUITests: HookHackUITestCase {
+    @MainActor
+    func testReturnNoteAppearsOnResumeAndClearsOnCompletion() {
+        let app = launch(seed: "sample", extra: ["-pendingRoute", "ritual"])
+        waitForLabel("明かりを落とす", on: element("ritual.step", in: app))
+        tap("ritual.pause", in: app)
+        let field = scrollTo("ritual.returnNote", inside: "ritual.scroll", in: app)
+        field.tap()
+        field.typeText("Open the book\n")
+        let resume = scrollTo("ritual.resume", inside: "ritual.scroll", in: app)
+        let enabled = expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: resume)
+        wait(for: [enabled], timeout: 20)
+        resume.tap()
+        let note = element("ritual.returnAction", in: app)
+        waitForLabel("Open the book", on: note)
+        let step = element("ritual.step", in: app)
+        XCTAssertLessThan(note.frame.midY, step.frame.midY)
+        XCTAssertGreaterThanOrEqual(note.frame.height, step.frame.height * 0.8)
+        scrollTo("ritual.complete", inside: "ritual.scroll", in: app).tap()
+        waitForLabel("明日の服を置く", on: element("ritual.step", in: app))
+        XCTAssertTrue(note.waitForNonExistence(timeout: 5))
+    }
+
     @MainActor
     func testPendingPauseOpensReplacementPlan() {
         let app = launch(seed: "sample", extra: ["-pendingRoute", "pause"])

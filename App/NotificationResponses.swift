@@ -13,7 +13,8 @@ final class NotificationResponses: NSObject, UIApplicationDelegate, UNUserNotifi
         let none = UNNotificationAction(identifier: HookReminder.none, title: "今日はしない")
         center.setNotificationCategories([
             UNNotificationCategory(identifier: HookReminder.category, actions: [started, later, none], intentIdentifiers: []),
-            UNNotificationCategory(identifier: HookReminder.deferred, actions: [started, none], intentIdentifiers: [])
+            UNNotificationCategory(identifier: HookReminder.deferred, actions: [started, none], intentIdentifiers: []),
+            UNNotificationCategory(identifier: RitualBreak.category, actions: [], intentIdentifiers: [])
         ])
         return true
     }
@@ -26,6 +27,19 @@ final class NotificationResponses: NSObject, UIApplicationDelegate, UNUserNotifi
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         let request = response.notification.request
         let info = request.content.userInfo
+        if request.content.categoryIdentifier == RitualBreak.category {
+            guard response.actionIdentifier == UNNotificationDefaultActionIdentifier,
+                  let runID = info["run"] as? String,
+                  request.identifier == RitualBreak.identifier(for: runID) else { return }
+            do {
+                let db = try HookEnvironment.openStore()
+                guard let run = try await db.ongoingRuns().first(where: { $0.id == runID && $0.state == .paused }) else { return }
+                try PendingRoute(.ritual, planID: run.planID, runID: run.id).save()
+            } catch {
+                Logger(subsystem: "HookHack", category: "Notifications").error("休止中の儀式を開けませんでした: \(error.localizedDescription, privacy: .private)")
+            }
+            return
+        }
         guard let id = info["plan"] as? String, let raw = info["day"] as? String, let day = LocalDay(raw) else { return }
         let action = response.actionIdentifier
         let now = Date()

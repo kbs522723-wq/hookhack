@@ -46,14 +46,16 @@ nonisolated struct PendingRoute: Codable, Equatable, Sendable {
     enum Kind: String, Codable, Sendable { case pause, ritual, today }
     let kind: Kind
     let planID: String
+    let runID: String?
     let id: UUID
     let createdAt: Date
     private static let prefix = "hook.pendingRoute."
     static let changed = Notification.Name("hook.pendingRoute.changed")
 
-    init(_ kind: Kind, planID: String) {
+    init(_ kind: Kind, planID: String, runID: String? = nil) {
         self.kind = kind
         self.planID = planID
+        self.runID = runID
         id = UUID()
         createdAt = Date()
     }

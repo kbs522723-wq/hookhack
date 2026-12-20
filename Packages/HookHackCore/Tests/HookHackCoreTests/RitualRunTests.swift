@@ -2,6 +2,41 @@ import Foundation
 import Testing
 import HookHackCore
 
+@Test func returnNoteFitsOneLineAndIgnoresBlankInput() {
+    #expect(RitualRun.oneLine(nil) == nil)
+    #expect(RitualRun.oneLine(" \t\r\n　\n") == nil)
+    #expect(RitualRun.oneLine("　机の上の \r\n \n 本を開く\t") == "机の上の 本を開く")
+    #expect(RitualRun.oneLine("a  b\u{2028}c") == "a  b c")
+}
+
+@Test func returnNoteBelongsToOneStepAndTakesPriorityOverHandoff() throws {
+    let f = try CoreFixture()
+    let t = f.monday
+    let plan = f.plan(.ritual, steps: [
+        RitualStep(id: "a", title: "机を拭く"),
+        RitualStep(id: "b", title: "本を開く", essential: true)
+    ])
+    let run = try #require(RitualRun.start(id: "run", plan: plan, opportunityID: "op", at: t))
+    #expect(run.stepPrompt(previousHandoff: "前回") == .previous("前回"))
+    let paused = run.pausing(at: t + 5).savingReturnNote(" 布を取る\n")
+    #expect(paused.stepPrompt(previousHandoff: "前回") == nil)
+    #expect(paused.savingReturnNote("　").returnNote == nil)
+    let resumed = paused.resuming(at: t + 60)
+    #expect(resumed.stepPrompt(previousHandoff: "前回") == .returning("布を取る"))
+    #expect(resumed.pausing(at: t + 61).returnNote == "布を取る")
+    #expect(resumed.completingStep(at: t + 62).returnNote == nil)
+    let skipped = resumed.skippingStep(at: t + 62)
+    #expect(skipped.returnNote == nil)
+    #expect(skipped.stepPrompt(previousHandoff: "前回") == nil)
+    #expect(paused.shortening(at: t + 30).returnNote == nil)
+    let same = skipped.pausing(at: t + 63).savingReturnNote("しおり").shortening(at: t + 64)
+    #expect(same.returnNote == "しおり")
+    let last = same.resuming(at: t + 65)
+    #expect(last.stepPrompt(previousHandoff: "前回") == .returning("しおり"))
+    #expect(last.completingStep(at: t + 66).returnNote == nil)
+    #expect(same.abandoning(at: t + 66).returnNote == nil)
+}
+
 @Test func ritualUsesSnapshotAndCanResumeItsShortenedStepsAfterDecoding() throws {
     let f = try CoreFixture()
     #expect(RitualRun.start(id: "empty", plan: f.plan(.ritual), opportunityID: "op", at: f.monday) == nil)
@@ -63,6 +98,9 @@ import HookHackCore
     #expect(abandoned.endedAt == time)
     #expect(abandoned.results == partial.results)
     #expect(abandoned.resuming(at: time) == abandoned)
+    let shortened = partial.pausing(at: time).savingReturnNote("任意の手順").shortening(at: time)
+    #expect(shortened.state == .finished)
+    #expect(shortened.returnNote == nil)
     #expect(partial.shortening(at: time).state == .finished)
     #expect(partial.skippingStep(at: time).state == .finished)
     #expect(start.shortening(at: time).currentStep?.id == "a")

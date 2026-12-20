@@ -1,5 +1,17 @@
 import Foundation
 
+public enum RitualBreak: Int, CaseIterable, Sendable {
+    case five = 5, ten = 10, fifteen = 15
+
+    public static let category = "hook.break"
+
+    public static func identifier(for runID: String) -> String { "\(category).\(runID)" }
+
+    public func fireDate(from selection: Date) -> Date {
+        selection.addingTimeInterval(TimeInterval(rawValue * 60))
+    }
+}
+
 public struct PlannedNotification: Equatable, Sendable {
     public let planID: String
     public let day: LocalDay

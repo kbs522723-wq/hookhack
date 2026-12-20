@@ -3,7 +3,9 @@ import HookHackCore
 import HookHackStore
 
 nonisolated enum RitualAction: Sendable {
-    case complete, skip, pause, resume, shorten, abandon
+    case complete, skip, pause, resume, shorten, saveNote
+    case abandon(String)
+    case selectBreak(RitualBreak?, Date)
 
     func applying(to run: RitualRun, at now: Date) -> RitualRun {
         switch self {
@@ -12,7 +14,8 @@ nonisolated enum RitualAction: Sendable {
         case .pause: run.pausing(at: now)
         case .resume: run.resuming(at: now)
         case .shorten: run.shortening(at: now)
-        case .abandon: run.abandoning(at: now)
+        case .saveNote, .selectBreak: run
+        case let .abandon(handoff): run.abandoning(at: now, handoffNote: handoff)
         }
     }
 }
@@ -33,8 +36,7 @@ extension HookStore {
         return try startRitual(planID: planID, at: now, operationID: UUID().uuidString)
     }
 
-    func advanceRitual(_ run: RitualRun, action: RitualAction, at now: Date) throws -> RitualCompletion? {
-        let next = action.applying(to: run, at: now)
+    func advanceRitual(_ run: RitualRun, to next: RitualRun) throws -> RitualCompletion? {
         guard next != run else { return nil }
         var finish: RitualCompletion?
         if next.state == .finished {

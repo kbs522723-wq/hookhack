@@ -4,10 +4,12 @@ import HookHackCore
 struct StoredStepResults: Codable {
     let steps: [StepResult]
     let elapsed: TimeInterval?
+    let returnNote: String?
 
-    init(steps: [StepResult], elapsed: TimeInterval?) {
+    init(steps: [StepResult], elapsed: TimeInterval?, returnNote: String? = nil) {
         self.steps = steps
         self.elapsed = elapsed
+        self.returnNote = RitualRun.oneLine(returnNote)
     }
 
     init(from decoder: Decoder) throws {
@@ -22,7 +24,8 @@ struct StoredStepResults: Codable {
             guard elapsed.map({ $0.isFinite && $0 >= 0 }) ?? true else {
                 throw HookStoreError("経過時間が不正です")
             }
-            self.init(steps: try fields.decode([StepResult].self, forKey: .steps), elapsed: elapsed)
+            self.init(steps: try fields.decode([StepResult].self, forKey: .steps), elapsed: elapsed,
+                      returnNote: try fields.decodeIfPresent(String.self, forKey: .returnNote))
         }
     }
 }
@@ -44,6 +47,7 @@ extension HookStore {
 
     func writeElapsed(_ elapsed: TimeInterval, for run: RitualRun) throws {
         try db.execute("UPDATE ritual_run SET results = ? WHERE id = ?",
-                       [try .json(StoredStepResults(steps: run.results, elapsed: elapsed)), .text(run.id)])
+                       [try .json(StoredStepResults(steps: run.results, elapsed: elapsed, returnNote: run.returnNote)),
+                        .text(run.id)])
     }
 }

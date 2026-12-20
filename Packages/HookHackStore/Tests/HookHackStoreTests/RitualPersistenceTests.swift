@@ -1,6 +1,6 @@
 import Foundation
 import HookHackCore
-import HookHackStore
+@testable import HookHackStore
 import Testing
 
 private func timedRitual(in store: HookStore, at date: Date) async throws -> RitualRun {
@@ -8,6 +8,46 @@ private func timedRitual(in store: HookStore, at date: Date) async throws -> Rit
                               steps: [RitualStep(id: "breath", title: "呼吸", seconds: 120, essential: true)])
     let plan = try await store.createPlan(content, at: date)
     return try await store.startRitual(planID: plan.id, at: date, operationID: "start")
+}
+
+@Test func storedStepsReadBothFormatsWithoutReturnNote() throws {
+    let decoder = JSONDecoder()
+    let step = #"{"stepID":"a","disposition":"completed","recordedAt":0}"#
+    let array = try decoder.decode(StoredStepResults.self, from: Data("[\(step)]".utf8))
+    let object = try decoder.decode(StoredStepResults.self, from: Data(#"{"steps":[\#(step)],"elapsed":12}"#.utf8))
+    #expect(array.steps.first?.stepID == "a")
+    #expect(array.elapsed == nil && array.returnNote == nil)
+    #expect(object.steps == array.steps)
+    #expect(object.elapsed == 12 && object.returnNote == nil)
+}
+
+@Test func returnNoteSurvivesSaveAndArchiveWithoutMovingTheClock() async throws {
+    let t = Date(timeIntervalSinceReferenceDate: 0)
+    let db = try HookStore(inMemory: .current)
+    let run = try await timedRitual(in: db, at: t)
+    let paused = try await db.saveRitualRun(run.pausing(at: t + 12), replacing: run)
+    try await db.saveRitualRun(paused.savingReturnNote(" 机の上の\n本を開く "), replacing: paused)
+    let runs = try await db.ongoingRuns()
+    let saved = try #require(runs.first)
+    #expect(saved.returnNote == "机の上の 本を開く")
+    #expect(saved.stepElapsedAtUpdate == 12)
+    #expect(saved.stepElapsed(at: t + 80) == 12)
+    let data = try await db.exportJSON()
+    let restored = try HookStore(inMemory: .current)
+    try await restored.replaceFromJSON(data)
+    let imported = try await restored.ongoingRuns()
+    #expect(imported == [saved])
+    let resumed = try await restored.saveRitualRun(saved.resuming(at: t + 90), replacing: saved)
+    #expect(resumed.returnNote == saved.returnNote)
+    #expect(resumed.stepElapsed(at: t + 93) == 15)
+    let active = try await restored.ongoingRuns()
+    #expect(active == [resumed])
+    let abandoned = resumed.abandoning(at: t + 94, handoffNote: " 次は\n窓を開ける ")
+    try await restored.saveRitualRun(abandoned, replacing: resumed)
+    let next = try await restored.startRitual(planID: run.planID, at: t + 95, operationID: "again")
+    let handoff = try await restored.previousHandoff(for: next.planID, before: next.startedAt)
+    #expect(handoff == "次は 窓を開ける")
+    #expect(next.returnNote == nil)
 }
 
 @Test func pausedClockSurvivesExportResumeAndAnotherPause() async throws {
@@ -76,6 +116,16 @@ private func timedRitual(in store: HookStore, at date: Date) async throws -> Rit
     let runs = try await store.ongoingRuns()
     let restored = try #require(runs.first)
     #expect(restored.stepElapsed(at: t + 90) == 15)
+    #expect(restored.returnNote == nil)
+
+    // 経過時間だけが別欄にあるデータでも、一手を上書きしない。
+    rows[0]["returnNote"] = "窓を開ける"
+    archive["runs"] = rows
+    let withNote = try JSONSerialization.data(withJSONObject: archive)
+    try await store.replaceFromJSON(withNote)
+    let updated = try await store.ongoingRuns()
+    #expect(updated.first?.returnNote == "窓を開ける")
+    #expect(updated.first?.stepElapsedAtUpdate == 15)
 }
 
 @Test func completionHandoffAndRecordCommitOrRollBackTogether() async throws {

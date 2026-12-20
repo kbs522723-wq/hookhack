@@ -141,6 +141,8 @@ struct ArchiveControls: View {
                 let archive = try await data(model.settings.calendar)
                 let changed = try await model.write("settings.replace") { db, _ in
                     try await db.replaceFromJSON(archive)
+                    // 読み込み前と同じ ID の休止中の実行があっても、端末の予約は引き継がない。
+                    if model.settings.seed == nil { await BreakReminder.cancelAll() }
                 }
                 if changed, reset { resetPreferences() }
             } catch { self.error = error.localizedDescription }

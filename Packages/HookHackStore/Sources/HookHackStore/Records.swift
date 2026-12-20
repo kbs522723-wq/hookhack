@@ -149,7 +149,7 @@ extension RitualRun: SQLRecord {
             currentIndex: row.int("current_index"),
             shortened: row.bool("shortened"), handoffNote: row.optional("handoff_note", row.string),
             startedAt: row.date("started_at"), updatedAt: row.date("updated_at"),
-            endedAt: row.optional("ended_at", row.date), stepElapsedAtUpdate: stored.elapsed
+            endedAt: row.optional("ended_at", row.date), stepElapsedAtUpdate: stored.elapsed, returnNote: stored.returnNote
         )
     }
 
@@ -159,7 +159,7 @@ extension RitualRun: SQLRecord {
                 ("id", .text(id)), ("plan_id", .text(planID)), ("revision", .int(revision)),
                 ("opportunity_id", .text(opportunityID)), ("state", .text(state.rawValue)),
                 ("steps", try .json(steps)),
-                ("results", try .json(StoredStepResults(steps: results, elapsed: stepElapsedAtUpdate))),
+                ("results", try .json(StoredStepResults(steps: results, elapsed: stepElapsedAtUpdate, returnNote: returnNote))),
                 ("current_index", .int(currentIndex)), ("shortened", .bool(shortened)),
                 ("handoff_note", .string(handoffNote)), ("started_at", .date(startedAt)),
                 ("updated_at", .date(updatedAt)), ("ended_at", .date(endedAt))

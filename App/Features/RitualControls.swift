@@ -5,9 +5,11 @@ struct RitualControls: View {
     @Environment(\.hookReduceMotion) private var reduced
     @Namespace private var glass
     let run: RitualRun
+    let returnNote: String
     let act: (RitualAction) -> Void
     let scratch: () -> Void
     @State private var confirming = false
+    @State private var endHandoff: String?
 
     var body: some View {
         Group {
@@ -19,10 +21,16 @@ struct RitualControls: View {
             }
         }
         .animation(reduced ? Motion.fade : Motion.quick, value: run.shortened)
-        .confirmationDialog("儀式を途中で終えますか？", isPresented: $confirming) {
-            Button("途中で終える") { act(.abandon) }.accessibilityIdentifier("ritual.confirmEnd")
-            Button("キャンセル", role: .cancel) {}
+        .alert("儀式を途中で終えますか？", isPresented: $confirming) {
+            TextField("次の最初の一手（任意）", text: Binding(
+                get: { endHandoff ?? "" }, set: { endHandoff = $0 }
+            ))
+            .accessibilityIdentifier("ritual.endHandoff")
+            Button("途中で終える") { act(.abandon(endHandoff ?? "")) }
+                .accessibilityIdentifier("ritual.confirmEnd")
+            Button("キャンセル", role: .cancel) { endHandoff = nil }
         }
+        .onChange(of: run.currentIndex) { endHandoff = nil }
     }
 
     private var buttons: some View {
@@ -53,7 +61,12 @@ struct RitualControls: View {
                 }
                 Menu {
                     Button("脱線メモ", action: scratch).accessibilityIdentifier("ritual.scratch")
-                    Button("途中で終える") { confirming = true }.accessibilityIdentifier("ritual.end")
+                    Button("途中で終える") {
+                        // 保存に失敗して再び開いたときは、確認欄で編集した文を残す。
+                        if endHandoff == nil { endHandoff = RitualRun.oneLine(returnNote) ?? "" }
+                        confirming = true
+                    }
+                    .accessibilityIdentifier("ritual.end")
                 } label: {
                     Image(systemName: "ellipsis").skeletonInk().frame(minWidth: Space.hit, maxWidth: .infinity, minHeight: Space.hit)
                 }

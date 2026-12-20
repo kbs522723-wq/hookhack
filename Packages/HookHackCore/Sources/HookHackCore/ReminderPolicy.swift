@@ -41,11 +41,13 @@ extension NotificationSchedule {
         }
     }
 
-    public static func reservations(regular: [PlannedNotification], deferred: [PlannedNotification]) -> [PlannedNotification] {
+    public static func reservations(regular: [PlannedNotification], deferred: [PlannedNotification],
+                                    pendingBreaks: Int = 0) -> [PlannedNotification] {
         let first = deferred.sorted { ($0.date, $0.identifier) < ($1.date, $1.identifier) }
         let replaced = Set(first.map { PlannedNotification(planID: $0.planID, day: $0.day, date: $0.date).identifier })
         // upcoming returns the ordinary slots in firing order. Drop the farthest ones first.
-        return Array((first + regular.filter { !replaced.contains($0.identifier) }).prefix(limit))
+        let available = max(0, limit - max(0, pendingBreaks))
+        return Array((first + regular.filter { !replaced.contains($0.identifier) }).prefix(available))
     }
 
     public static func changes(desired: Set<String>, pending: Set<String>, matching: Set<String>,

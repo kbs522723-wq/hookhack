@@ -67,6 +67,7 @@ public struct RitualRun: Codable, Equatable, Sendable {
     public private(set) var currentIndex: Int
     public private(set) var shortened: Bool
     public private(set) var handoffNote: String?
+    public private(set) var returnNote: String?
     public let startedAt: Date
     public private(set) var updatedAt: Date
     public private(set) var endedAt: Date?
@@ -80,7 +81,7 @@ public struct RitualRun: Codable, Equatable, Sendable {
     public init(id: String, planID: String, revision: Int, opportunityID: String, state: RitualRunState,
                 steps: [RitualStep], results: [StepResult], currentIndex: Int, shortened: Bool,
                 handoffNote: String?, startedAt: Date, updatedAt: Date, endedAt: Date?,
-                stepElapsedAtUpdate: TimeInterval? = nil) {
+                stepElapsedAtUpdate: TimeInterval? = nil, returnNote: String? = nil) {
         self.id = id
         self.planID = planID
         self.revision = revision
@@ -95,6 +96,37 @@ public struct RitualRun: Codable, Equatable, Sendable {
         self.updatedAt = updatedAt
         self.endedAt = endedAt
         self.stepElapsedAtUpdate = stepElapsedAtUpdate
+        self.returnNote = state == .running || state == .paused ? Self.oneLine(returnNote) : nil
+    }
+
+    public static func oneLine(_ text: String?) -> String? {
+        guard let text else { return nil }
+        let line = text.split(whereSeparator: \.isNewline)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }.joined(separator: " ")
+        return line.isEmpty ? nil : line
+    }
+
+    public func savingReturnNote(_ text: String?) -> Self {
+        guard state == .paused else { return self }
+        var run = self
+        // 旧版では updatedAt から経過時間を求める。メモだけでは時計の基準を動かさない。
+        run.returnNote = Self.oneLine(text)
+        return run
+    }
+
+    public enum StepPrompt: Equatable, Sendable {
+        case returning(String), previous(String)
+    }
+
+    public func stepPrompt(previousHandoff: String?) -> StepPrompt? {
+        guard currentStep != nil else { return nil }
+        if let returnNote {
+            // 休止中は入力欄にだけ出す。
+            return state == .running ? .returning(returnNote) : nil
+        }
+        guard results.isEmpty, let previous = Self.oneLine(previousHandoff) else { return nil }
+        return .previous(previous)
     }
 
     public static func start(id: String, plan: Plan, opportunityID: String, at date: Date) -> Self? {
@@ -122,6 +154,7 @@ public struct RitualRun: Codable, Equatable, Sendable {
         run.results.append(StepResult(stepID: step.id, disposition: disposition, recordedAt: date,
                                       activeSeconds: stepElapsed(at: date)))
         run.currentIndex += 1
+        run.returnNote = nil
         run.stepElapsedAtUpdate = 0
         run.selectRemainingStep(at: date)
         return run
@@ -150,6 +183,7 @@ public struct RitualRun: Codable, Equatable, Sendable {
         var run = self
         run.shortened = true
         run.selectRemainingStep(at: date)
+        if run.currentIndex != currentIndex { run.returnNote = nil }
         if run.currentStep != nil {
             run.stepElapsedAtUpdate = run.currentIndex == currentIndex ? stepElapsed(at: date) : 0
         }
@@ -174,7 +208,8 @@ public struct RitualRun: Codable, Equatable, Sendable {
         var run = self
         run.state = .abandoned
         run.stepElapsedAtUpdate = nil
-        run.handoffNote = handoffNote
+        run.returnNote = nil
+        run.handoffNote = Self.oneLine(handoffNote)
         run.updatedAt = date
         run.endedAt = date
         return run

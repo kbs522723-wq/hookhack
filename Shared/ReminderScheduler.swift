@@ -11,6 +11,94 @@ nonisolated enum HookReminder {
     static let started = "hook.started"
     static let later = "hook.snooze"
     static let none = "hook.none"
+
+    static func authorization() async -> UNAuthorizationStatus {
+        await withCheckedContinuation { continuation in
+            UNUserNotificationCenter.current().getNotificationSettings {
+                continuation.resume(returning: $0.authorizationStatus)
+            }
+        }
+    }
+}
+
+// 休憩の予約は通知センターだけに置く。計画の通知の再計算では作り直さない。
+nonisolated enum BreakReminder: Equatable, Sendable {
+    case off, denied, scheduled(RitualBreak, Date)
+
+    static func pending() async -> [String: BreakReminder] {
+        await withCheckedContinuation { continuation in
+            UNUserNotificationCenter.current().getPendingNotificationRequests { requests in
+                var result: [String: BreakReminder] = [:]
+                for request in requests where request.content.categoryIdentifier == RitualBreak.category {
+                    let info = request.content.userInfo
+                    guard let minutes = info["minutes"] as? Int, let duration = RitualBreak(rawValue: minutes),
+                          let fire = info["fire"] as? TimeInterval else { continue }
+                    result[request.identifier] = .scheduled(duration, Date(timeIntervalSince1970: fire))
+                }
+                continuation.resume(returning: result)
+            }
+        }
+    }
+
+    static func delivered() async -> Set<String> {
+        await withCheckedContinuation { continuation in
+            UNUserNotificationCenter.current().getDeliveredNotifications { notifications in
+                let requests = notifications.map(\.request).filter { $0.content.categoryIdentifier == RitualBreak.category }
+                continuation.resume(returning: Set(requests.map(\.identifier)))
+            }
+        }
+    }
+
+    static func cancel(_ ids: Set<String>) {
+        guard !ids.isEmpty else { return }
+        let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(withIdentifiers: Array(ids))
+        center.removeDeliveredNotifications(withIdentifiers: Array(ids))
+    }
+
+    static func cancelAll() async {
+        let requests = await pending()
+        let shown = await delivered()
+        cancel(shown.union(requests.keys))
+    }
+
+    #if !HOOK_WIDGET_EXTENSION
+    static func current(for runID: String, previous: Self) async -> Self {
+        let requests = await pending()
+        let scheduled = requests[RitualBreak.identifier(for: runID)]
+        guard scheduled != nil || previous != .off else { return .off }
+        if await HookReminder.authorization() == .denied { return .denied }
+        return scheduled ?? .off
+    }
+
+    static func select(_ duration: RitualBreak?, for runID: String, at selection: Date,
+                       store: HookStore) async throws -> Self {
+        let id = RitualBreak.identifier(for: runID)
+        cancel([id])
+        guard let duration else { return .off }
+        let center = UNUserNotificationCenter.current()
+        switch await HookReminder.authorization() {
+        case .notDetermined:
+            guard try await center.requestAuthorization(options: [.alert, .sound]) else { return .denied }
+        case .authorized, .provisional, .ephemeral: break
+        default: return .denied
+        }
+        // 許可を待っている間に実行が終わったり、休憩時間が過ぎたりすることがある。
+        guard try await store.ongoingRuns().contains(where: { $0.id == runID && $0.state == .paused }) else { return .off }
+        let fire = duration.fireDate(from: selection)
+        let interval = fire.timeIntervalSinceNow
+        guard interval > 0 else { return .off }
+        let content = UNMutableNotificationContent()
+        content.categoryIdentifier = RitualBreak.category
+        content.title = "休憩の\(duration.rawValue)分が過ぎた"
+        content.body = "儀式は休止のまま"
+        content.sound = .default
+        content.userInfo = ["run": runID, "minutes": duration.rawValue, "fire": fire.timeIntervalSince1970]
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: interval, repeats: false)
+        try await center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
+        return .scheduled(duration, fire)
+    }
+    #endif
 }
 
 actor ReminderScheduler {
@@ -52,14 +140,19 @@ actor ReminderScheduler {
             try await Task.sleep(for: .milliseconds(50))
         }
         let center = UNUserNotificationCenter.current()
-        let status: UNAuthorizationStatus = await withCheckedContinuation { continuation in
-            center.getNotificationSettings { continuation.resume(returning: $0.authorizationStatus) }
-        }
+        let status = await HookReminder.authorization()
         let authorized = [UNAuthorizationStatus.authorized, .provisional, .ephemeral].contains(status)
+        let breaks = await BreakReminder.pending()
+        let delivered = await BreakReminder.delivered()
         let now = Date()
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = .autoupdatingCurrent
         let daily = try await db.today(at: now)
+        // 計画・記録の削除で消えた実行も含めて取り消す。拒否後に古い予約も残さない。
+        let paused = Set(daily.ongoingRuns.filter { $0.state == .paused }.map { RitualBreak.identifier(for: $0.id) })
+        let kept = status == .denied ? Set<String>() : paused
+        BreakReminder.cancel(delivered.union(breaks.keys).subtracting(kept))
+        let pendingBreaks = kept.intersection(breaks.keys).count
         let byID = Dictionary(uniqueKeysWithValues: daily.activePlans.map { ($0.id, $0) })
         let recorded = recordedPlans(daily)
         let slots = NotificationSchedule.upcoming(plans: daily.activePlans, recordedToday: recorded,
@@ -69,7 +162,7 @@ actor ReminderScheduler {
         let legacy = ReminderRequest.legacyDeferrals(in: pending, at: now)
         if !legacy.isEmpty { try await db.adoptPendingDeferrals(legacy) }
         let deferrals = try await db.pendingDeferrals(at: now)
-        let reservations = NotificationSchedule.reservations(regular: slots, deferred: deferrals)
+        let reservations = NotificationSchedule.reservations(regular: slots, deferred: deferrals, pendingBreaks: pendingBreaks)
         let desired = reservations.compactMap { slot -> ReminderRequest? in
             guard let plan = byID[slot.planID] else { return nil }
             return ReminderRequest(identifier: slot.identifier, plan: plan, day: slot.day, fire: slot.date,
@@ -85,7 +178,8 @@ actor ReminderScheduler {
         // 別プロセスが予約中に記録・計画を変えた場合は、新しい状態で差分を取り直す。
         let latest = try await db.today(at: .now)
         let latestDeferrals = try await db.pendingDeferrals(at: .now)
-        if latestDeferrals != deferrals || latest.day != daily.day || latest.activePlans != daily.activePlans || recordedPlans(latest) != recorded ||
+        if latest.ongoingRuns != daily.ongoingRuns || latestDeferrals != deferrals || latest.day != daily.day ||
+            latest.activePlans != daily.activePlans || recordedPlans(latest) != recorded ||
             HookEnvironment.defaults.bool(forKey: HookEnvironment.lockTitleKey) != showName {
             requested = db
         }
