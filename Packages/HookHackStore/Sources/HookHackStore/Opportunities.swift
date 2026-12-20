@@ -1,6 +1,11 @@
 import Foundation
 import HookHackCore
 
+public struct ReminderTrialResult: Equatable, Sendable {
+    public let before: WeeklyMetrics.StartCounts
+    public let during: WeeklyMetrics.StartCounts
+}
+
 public struct TodaySnapshot: Sendable {
     public let day: LocalDay
     public let activePlans: [Plan]
@@ -198,6 +203,19 @@ extension HookStore {
     public func deleteOpportunity(id: String, at date: Date, operationID: String? = nil) throws -> Bool {
         try command("deleteOpportunity", operationID: operationID, at: date) {
             try db.execute("DELETE FROM opportunity WHERE id = ?", [.text(id)]) == 1
+        }
+    }
+
+    public func reminderTrialResult(for plan: Plan, on today: LocalDay) throws -> ReminderTrialResult? {
+        guard let trial = plan.content.reminderTrial, trial.state(on: today) == .awaitingChoice else { return nil }
+        guard let start = trial.startedOn.adding(days: -7), let end = trial.startedOn.adding(days: -1) else {
+            throw CocoaError(.coderInvalidValue)
+        }
+        // 操作日は通知の有無が混ざるので、前後の7日を別々に読む。
+        return try db.transaction(write: false) {
+            let before = try opportunities(in: start...end, planID: plan.id)
+            let during = try opportunities(in: trial.firstDay...trial.lastDay, planID: plan.id)
+            return ReminderTrialResult(before: WeeklyMetrics.startCounts(before), during: WeeklyMetrics.startCounts(during))
         }
     }
 

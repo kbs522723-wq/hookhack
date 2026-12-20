@@ -89,3 +89,34 @@ func cleanupRemovesDeletedPausedRecordedAndInvalidRequestsEvenWhenDenied(_ autho
     #expect(keep([paused]).isEmpty)
     #expect(keep([]).isEmpty)
 }
+
+@Test(arguments: [false, true])
+func switchingOffCancelsRegularAndDeferredRequests(_ authorized: Bool) throws {
+    let f = try CoreFixture()
+    var plan = f.plan(cue: Cue(kind: .time, time: "08:00"))
+    plan.content.reminder = .every
+    func regular() -> [PlannedNotification] {
+        NotificationSchedule.upcoming(plans: [plan], recordedToday: [], now: f.monday, calendar: f.calendar)
+    }
+    let later = PlannedNotification(planID: plan.id, day: f.week.start,
+                                    date: f.monday.addingTimeInterval(1800), deferred: true)
+    func deferred() -> [PlannedNotification] {
+        NotificationSchedule.eligibleDeferrals([later], plans: [plan], recordedToday: [],
+                                              today: f.week.start, now: f.monday, calendar: f.calendar)
+    }
+    let ordinary = try #require(regular().first { $0.day == f.week.days[1] })
+    #expect(deferred() == [later])
+    let pending: Set<String> = [ordinary.identifier, later.identifier]
+
+    plan.content.reminder = .off
+    #expect(regular().isEmpty)
+    #expect(deferred().isEmpty)
+    let slots = NotificationSchedule.reservations(regular: regular(), deferred: deferred())
+    let changes = NotificationSchedule.changes(desired: Set(slots.map(\.identifier)), pending: pending,
+                                               matching: [], invalid: [], authorized: authorized)
+    #expect(changes.remove == pending)
+    #expect(changes.schedule.isEmpty)
+    let decision = ReminderDecision.resolve(.later, notificationDay: f.week.start, today: f.week.start,
+        now: f.monday, plan: plan, recordedToday: false, alreadyDeferred: false, isDeferredNotification: false)
+    #expect(decision == .ignore)
+}

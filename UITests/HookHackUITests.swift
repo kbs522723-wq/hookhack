@@ -231,6 +231,33 @@ final class HookHackUITests: HookHackUITestCase {
     }
 
     @MainActor
+    func testReminderTrialShowsItsOwnDatesAndCountsAfterRelaunch() {
+        let session = ["-seedSession", UUID().uuidString]
+        let app = launch(seed: "sample", now: "2026-12-20T09:41:00+09:00", extra: session)
+        tap("tab.review", in: app)
+        let prefix = "review.reminderTrial.start."
+        let start = first(app, prefix: prefix)
+        let id = String(start.identifier.dropFirst(prefix.count))
+        scrollTo(start.identifier, inside: "review.scroll", in: app).tap()
+        let running = element("review.reminderTrial.running.\(id)", in: app)
+        waitForLabel("通知なしの7日間（12月21日〜27日）", on: running)
+        XCTAssertFalse(app.buttons["review.finding.\(id)"].exists)
+        app.terminate()
+
+        // 見本の「寝る準備」は開始前の7日中、結果不明が1回。表示する週から外れても数える。
+        let later = launch(seed: "sample", now: "2027-02-01T09:41:00+09:00", extra: session)
+        tap("tab.review", in: later)
+        let keep = scrollTo("review.reminderTrial.keep.\(id)", inside: "review.scroll", in: later)
+        let result = element("review.reminderTrial.result.\(id)", in: later)
+        waitForLabel("開始前の7日（間引く）　機会 6回・始めた 6回", on: result)
+        waitForLabel("通知なしの7日　機会 0回・始めた 0回", on: result)
+        XCTAssertEqual(element("review.reminderTrial.restore.\(id)", in: later).label, "間引くに戻す")
+        keep.tap()
+        _ = element("review.finding.\(id)", in: later)
+        XCTAssertFalse(result.exists)
+    }
+
+    @MainActor
     func testHistoryEditsAnEarlierDay() {
         let app = launch(seed: "sample")
         first(app, prefix: "today.detail.").tap()

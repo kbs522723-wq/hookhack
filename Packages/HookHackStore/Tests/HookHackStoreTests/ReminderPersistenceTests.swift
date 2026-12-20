@@ -15,6 +15,75 @@ private var reminderPlan: PlanContent {
                 firstAction: "本を開く", reminder: .every)
 }
 
+@Test func reminderTrialSurvivesRevisionAndArchiveWithoutReschedulingLater() async throws {
+    let db = try HookStore(inMemory: utc)
+    let plan = try await db.createPlan(reminderPlan, at: monday)
+    let day = try #require(LocalDay(monday, calendar: utc))
+    let accepted = try await db.respond(to: .later, planID: plan.id, notificationDay: day,
+                                        isDeferredNotification: false, at: monday, operationID: "later")
+    let pending = try await db.pendingDeferrals(at: monday)
+    #expect(accepted && pending.count == 1)
+
+    let content = try #require(plan.content.applyingReminderTrial(.start, on: day))
+    let now = monday.addingTimeInterval(60)
+    let saved = try await db.editPlan(id: plan.id, content: content, expectedRevision: plan.revision, at: now)
+    let current = try await db.plan(id: plan.id)
+    let original = try await db.planRevision(planID: plan.id, revision: plan.revision)
+    #expect(saved.revision == plan.revision + 1)
+    #expect(current == saved && saved.content == content)
+    #expect(original?.version.content == plan.content)
+    let afterStart = try await db.pendingDeferrals(at: now)
+    #expect(afterStart.isEmpty)
+
+    let data = try await db.exportJSON()
+    var west = utc
+    west.timeZone = try #require(TimeZone(secondsFromGMT: -8 * 3600))
+    let restored = try HookStore(inMemory: west)
+    let counts = try await restored.replaceFromJSON(data)
+    let copy = try await restored.plan(id: plan.id)
+    let revision = try await restored.planRevision(planID: plan.id, revision: saved.revision)
+    let afterImport = try await restored.pendingDeferrals(at: now)
+    #expect(counts.revisions == 2 && counts.deferrals == 1)
+    #expect(copy == saved)
+    #expect(revision?.version.content == content)
+    #expect(afterImport.isEmpty)
+}
+
+@Test func reminderTrialCountsOnlyTheTwoSevenDayRangesForItsPlan() async throws {
+    let db = try HookStore(inMemory: utc)
+    let original = try await db.createPlan(reminderPlan, at: monday)
+    let other = try await db.createPlan(reminderPlan, at: monday)
+    let date = monday.addingTimeInterval(10 * 86400)
+    let day = try #require(LocalDay(date, calendar: utc))
+    let content = try #require(original.content.applyingReminderTrial(.start, on: day))
+    let trial = try #require(content.reminderTrial)
+    let plan = try await db.editPlan(id: original.id, content: content, at: date)
+    let rows: [(Int, Outcome)] = [
+        (-8, .started), (-7, .started), (-6, .unknown), (-4, .none), (-1, .skipped),
+        (0, .started),
+        (1, .started), (2, .none), (3, .skipped), (4, .unknown), (7, .started), (8, .started)
+    ]
+    for (offset, outcome) in rows {
+        let localDay = try #require(day.adding(days: offset))
+        let occurred = date.addingTimeInterval(Double(offset) * 86400)
+        let row = Opportunity(id: "row-\(offset)", planID: plan.id,
+                              revision: offset < 0 ? original.revision : plan.revision,
+                              localDay: localDay, origin: .manual, occurredAt: occurred, outcome: outcome)
+        try await db.saveOpportunity(row, replacing: nil, at: occurred)
+    }
+    let unrelated = Opportunity(id: "other", planID: other.id, revision: other.revision, localDay: trial.firstDay,
+                                origin: .manual, occurredAt: date.addingTimeInterval(86400), outcome: .started)
+    try await db.saveOpportunity(unrelated, replacing: nil, at: unrelated.occurredAt)
+    let running = try await db.reminderTrialResult(for: plan, on: trial.lastDay)
+    #expect(running == nil)
+    let later = try #require(day.adding(days: 60))
+    let result = try await db.reminderTrialResult(for: plan, on: later)
+    #expect(result?.before.opportunities == 2)
+    #expect(result?.before.started == 1)
+    #expect(result?.during.opportunities == 3)
+    #expect(result?.during.started == 2)
+}
+
 @Test func simultaneousDeferralsSurviveDeliveryAndArchiveRestore() async throws {
     let db = try HookStore(inMemory: utc)
     let p = try await db.createPlan(reminderPlan, at: monday)

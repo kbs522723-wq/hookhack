@@ -54,6 +54,13 @@ public struct LocalDay: Hashable, Comparable, Codable, Sendable, CustomStringCon
         (lhs.year, lhs.month, lhs.day) < (rhs.year, rhs.month, rhs.day)
     }
 
+    public func adding(days: Int) -> Self? {
+        guard let utcDate, let date = Self.utcCalendar.date(byAdding: .day, value: days, to: utcDate) else {
+            return nil
+        }
+        return Self(date, calendar: Self.utcCalendar)
+    }
+
     public init(from decoder: Decoder) throws {
         let field = try decoder.singleValueContainer()
         let string = try field.decode(String.self)

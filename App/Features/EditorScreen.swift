@@ -140,6 +140,10 @@ struct EditorScreen: View {
             content.cue.time = nil
         }
         if !content.cue.kind.hasSchedule { content.cue.weekdays = []; content.reminder = .off }
+        // 通知を選び直したときと、通知の出ないきっかけに変えたときは、試しを終える。
+        if let plan, content.reminder != plan.content.reminder || !content.cue.kind.hasSchedule {
+            content.reminderTrial = nil
+        }
         if content.kind == .ritual {
             guard content.steps.allSatisfy({ $0.title.nonempty != nil }) else {
                 error = "手順の名前を入力してください。"

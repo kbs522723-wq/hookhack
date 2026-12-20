@@ -68,6 +68,18 @@ public struct UnitAmount: Equatable, Sendable {
 }
 
 public struct WeeklyMetrics: Equatable, Sendable {
+    public struct StartCounts: Equatable, Sendable {
+        public let opportunities: Int
+        public let started: Int
+    }
+
+    // 週の境界と無関係な期間でも、機会と開始は週の表と同じ判定で数える。
+    public static func startCounts(_ records: [Opportunity]) -> StartCounts {
+        var metrics = Self()
+        for record in records { metrics.countOutcome(record, nextConfirmed: nil) }
+        return StartCounts(opportunities: metrics.opportunities, started: metrics.started)
+    }
+
     public private(set) var scheduled: Int?
     public var opportunities: Int { started + skipped }
     public private(set) var started = 0
@@ -110,7 +122,7 @@ public struct WeeklyMetrics: Equatable, Sendable {
         return result
     }
 
-    private mutating func count(_ record: Opportunity, nextConfirmed: Outcome?, calendar: Calendar) {
+    private mutating func countOutcome(_ record: Opportunity, nextConfirmed: Outcome?) {
         switch record.outcome {
         case .started:
             started += 1
@@ -125,7 +137,10 @@ public struct WeeklyMetrics: Equatable, Sendable {
         case .none:
             break
         }
+    }
 
+    private mutating func count(_ record: Opportunity, nextConfirmed: Outcome?, calendar: Calendar) {
+        countOutcome(record, nextConfirmed: nextConfirmed)
         if let amount = record.amount {
             let unit = record.unit ?? ""
             var group = amountsByUnit[unit] ?? UnitAmount(unit: unit)

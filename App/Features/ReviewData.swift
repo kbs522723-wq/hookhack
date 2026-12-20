@@ -19,6 +19,7 @@ nonisolated struct ReviewWeek: Sendable {
 nonisolated struct PlanReview: Sendable {
     let plan: Plan
     let weeks: [ReviewWeek]
+    var trialResult: ReminderTrialResult?
 
     func selected(_ period: ReviewPeriod) -> ArraySlice<ReviewWeek> {
         switch period {
@@ -72,7 +73,8 @@ extension HookStore {
 
     func reviews(at date: Date, calendar: Calendar) throws -> [PlanReview] {
         let weeks = try PlanReview.ranges(endingAt: date, calendar: calendar)
-        guard let first = weeks.first, let lastDay = LocalDay("9999-12-31") else {
+        guard let first = weeks.first, let lastDay = LocalDay("9999-12-31"),
+              let today = LocalDay(date, calendar: calendar) else {
             throw CocoaError(.coderInvalidValue)
         }
         // 見送りの次の確定記録は、表示期間が終わった後にあることもある。
@@ -83,7 +85,7 @@ extension HookStore {
                 let metrics = try self.metrics(for: plan, in: week, records: records, calendar: calendar)
                 return try ReviewWeek(range: week, metrics: metrics, reflection: reflection(planID: plan.id, weekStart: week.start))
             }
-            return PlanReview(plan: plan, weeks: summaries)
+            return try PlanReview(plan: plan, weeks: summaries, trialResult: reminderTrialResult(for: plan, on: today))
         }
     }
 }

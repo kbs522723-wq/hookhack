@@ -50,13 +50,17 @@ struct ReviewCard: View {
                 }
             }
 
-            if let finding = weeks.finding(reminders: plan.content.reminder != .off).edit {
+            let finding = weeks.finding(reminders: plan.content.reminder != .off)
+            if plan.content.reminderTrial != nil {
+                Divider()
+                ReviewReminderTrial(review: review)
+            } else if let edit = finding.edit {
                 Divider()
                 Button {
-                    sheet(.edit(plan, finding.field))
+                    sheet(.edit(plan, edit.field))
                 } label: {
                     HStack {
-                        Text(finding.text).multilineTextAlignment(.leading)
+                        Text(edit.text).multilineTextAlignment(.leading)
                             .fixedSize(horizontal: false, vertical: true)
                         Spacer()
                         Image(systemName: "pencil")
@@ -65,6 +69,10 @@ struct ReviewCard: View {
                 }
                 .accessibilityHint("計画の該当する項目を編集")
                 .accessibilityIdentifier("review.finding.\(plan.id)")
+                if plan.status == .active, plan.content.reminder != .off,
+                   finding == .reminderDependent || finding == .stableStarts {
+                    ReviewReminderTrial(review: review)
+                }
             }
 
             Text("週ごとの開始回数").font(.subheadline.weight(.medium)).skeletonInk()
