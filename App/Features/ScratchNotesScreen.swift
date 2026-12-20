@@ -6,8 +6,6 @@ struct ScratchNotesScreen: View {
     @Environment(\.dismiss) private var dismiss
     var runID: String? = nil
     var quickEntry: ScratchNote.CaptureTarget? = nil
-    /// 儀式の画面の先に開いたとき。戻るボタンの代わりに、シートと同じ「閉じる」で儀式に戻す。
-    var pushed = false
     @FocusState private var focused: Bool
     @State private var text = ""
     @State private var showResolved = false
@@ -22,7 +20,6 @@ struct ScratchNotesScreen: View {
         } emptyView: { page([]) }
         .navigationTitle("脱線メモ").navigationBarTitleDisplayMode(.inline)
         .toolbar { SheetClose(id: "scratch.close") }
-        .navigationBarBackButtonHidden(pushed)
         .operationAlert($error)
     }
 
