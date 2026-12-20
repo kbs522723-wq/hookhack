@@ -56,12 +56,12 @@ import HookHackCore
     #expect(start.currentStep?.id == "a")
     #expect(start.steps == snapshot)
     #expect(start.revision == 1)
-    let skipped = start.skippingStep(at: t1)
+    let skipped = RitualStepAction.skip.applying(to: start, at: t1)
     #expect(skipped.currentStep?.id == "b")
     #expect(skipped.results == [StepResult(stepID: "a", disposition: .skipped, recordedAt: t1, activeSeconds: 1)])
-    let paused = skipped.pausing(at: t1)
+    let paused = RitualStepAction.pause.applying(to: skipped, at: t1)
     #expect(paused.state == .paused)
-    #expect(paused.completingStep(at: t2) == paused)
+    #expect(RitualStepAction.complete.applying(to: paused, at: t2) == paused)
     let short = paused.shortening(at: t1)
     #expect(short.shortened)
     #expect(short.state == .paused)
@@ -69,11 +69,11 @@ import HookHackCore
     let data = try JSONEncoder().encode(short)
     let restored = try JSONDecoder().decode(RitualRun.self, from: data)
     #expect(restored == short)
-    let resumed = restored.resuming(at: t2)
+    let resumed = RitualStepAction.resume.applying(to: restored, at: t2)
     #expect(resumed.state == .running)
-    let last = resumed.completingStep(at: t2)
+    let last = RitualStepAction.complete.applying(to: resumed, at: t2)
     #expect(last.currentStep?.id == "e")
-    let finished = last.completingStep(at: t2)
+    let finished = RitualStepAction.complete.applying(to: last, at: t2)
     #expect(finished.state == .finished)
     #expect(finished.currentStep == nil)
     #expect(finished.endedAt == t2)
@@ -82,6 +82,62 @@ import HookHackCore
     #expect(finished.results.map(\.disposition) == [.skipped, .completed, .completed])
     #expect(finished.skippingStep(at: t2) == finished)
     #expect(finished.abandoning(at: t2) == finished)
+}
+
+@Test func activityRequiresTheDisplayedIndexResultCountStateAndVersion() throws {
+    let f = try CoreFixture()
+    let t = f.monday
+    let plan = f.plan(.ritual, steps: [RitualStep(id: "a", title: "机"), RitualStep(id: "b", title: "本")])
+    let run = try #require(RitualRun.start(id: "run", plan: plan, opportunityID: "op", at: t))
+    let progress = run.stepProgress
+    let mismatches = [
+        RitualStepProgress(currentIndex: 1, resultCount: 0, state: .running, version: progress.version),
+        RitualStepProgress(currentIndex: 0, resultCount: 1, state: .running, version: progress.version),
+        RitualStepProgress(currentIndex: 0, resultCount: 0, state: .paused, version: progress.version),
+        RitualStepProgress(currentIndex: 0, resultCount: 0, state: .running, version: "old")
+    ]
+    for stale in mismatches {
+        #expect(RitualStepAction.complete.applyingFromActivity(to: run, showing: stale, at: t + 2) == run)
+    }
+    let next = RitualStepAction.complete.applyingFromActivity(to: run, showing: progress, at: t + 2)
+    #expect(next == run.completingStep(at: t + 2))
+    let last = try #require(RitualActivityState(run: next, showName: true))
+    #expect(last.isLastStep && last.showName && last.index == 2)
+    #expect(RitualStepAction.skip.applyingFromActivity(to: next, showing: last.progress, at: t + 3) == next)
+    let done = RitualStepAction.complete.applying(to: next, at: t + 3)
+    #expect(RitualActivityState(run: done, showName: true) == nil)
+}
+
+@Test func activityCountsOnlyRemainingShortenedStepsAndFreezesTheClock() throws {
+    let f = try CoreFixture()
+    let t = f.monday
+    let plan = f.plan(.ritual, steps: [
+        RitualStep(id: "a", title: "任意"),
+        RitualStep(id: "b", title: "呼吸", seconds: 60, essential: true),
+        RitualStep(id: "c", title: "任意")
+    ])
+    let run = try #require(RitualRun.start(id: "run", plan: plan, opportunityID: "op", at: t))
+    let initial = try #require(RitualActivityState(run: run, showName: false))
+    #expect(!initial.isLastStep && initial.total == 3 && initial.endsAt == nil)
+    let short = run.shortening(at: t + 1)
+    let last = try #require(RitualActivityState(run: short, showName: false))
+    #expect(last.isLastStep && last.index == 1 && last.total == 1)
+    #expect(last.progress.currentIndex == 1 && last.progress.resultCount == 0)
+    #expect(last.endsAt == t + 61 && last.pausedSeconds == nil)
+    #expect(RitualStepAction.complete.applyingFromActivity(to: short, showing: last.progress, at: t + 2) == short)
+    let paused = RitualStepAction.pause.applyingFromActivity(to: short, showing: last.progress, at: t + 11.5)
+        .savingReturnNote("机に戻る")
+    let frozen = try #require(RitualActivityState(run: paused, showName: false))
+    #expect(frozen.paused && frozen.isLastStep && !frozen.showName)
+    #expect(frozen.endsAt == nil && frozen.pausedSeconds == 50)
+    let data = try JSONEncoder().encode(frozen)
+    #expect(!String(decoding: data, as: UTF8.self).contains("机に戻る"))
+    let decoded = try JSONDecoder().decode(RitualActivityState.self, from: data)
+    #expect(decoded == frozen)
+    let resumed = RitualStepAction.resume.applyingFromActivity(to: paused, showing: decoded.progress, at: t + 90)
+    let ticking = try #require(RitualActivityState(run: resumed, showName: false))
+    #expect(ticking.endsAt == t + 139.5 && ticking.pausedSeconds == nil && !ticking.paused)
+    #expect(resumed.returnNote == "机に戻る")
 }
 
 @Test func abandonmentPreservesPartialResultsAndShorteningCanFinishRun() throws {

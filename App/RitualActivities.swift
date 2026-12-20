@@ -27,24 +27,29 @@ final class RitualActivities {
         await work.value
     }
 
+    // Activity を actor 間で渡さず、対象の実行だけを更新する。Intent からは新規に開始しない。
+    @concurrent nonisolated static func updateExisting(runID: String, state: RitualAttributes.ContentState?) async -> Bool {
+        let activities = Activity<RitualAttributes>.activities.filter { $0.attributes.runID == runID }
+        for activity in activities {
+            if let state {
+                if activity.content.state != state {
+                    await activity.update(ActivityContent(state: state, staleDate: nil))
+                }
+            } else {
+                await activity.end(nil, dismissalPolicy: .immediate)
+            }
+        }
+        return !activities.isEmpty
+    }
+
     private func drain() async {
         while let snapshot = pending {
             let requested = starts
             pending = nil
             starts.removeAll()
-            let showName = HookEnvironment.defaults.bool(forKey: HookEnvironment.lockTitleKey)
             var updates: [Update] = []
             for run in snapshot.ongoingRuns {
-                guard let plan = snapshot.plan(run.planID), let step = run.currentStep else { continue }
-                let remaining = run.steps.dropFirst(run.currentIndex).filter { !run.shortened || $0.essential }.count
-                let carried = run.stepElapsed(at: run.updatedAt)
-                let seconds = step.seconds.map { max(0, Double($0) - carried) }
-                let pausedSeconds = step.seconds.map { carried < Double($0) ? $0 - Int(carried) : 0 }
-                let state = RitualAttributes.ContentState(step: step.title, index: run.results.count + 1,
-                    total: run.results.count + remaining,
-                    endsAt: run.state == .running ? seconds.map { run.updatedAt.addingTimeInterval($0) } : nil,
-                    pausedSeconds: run.state == .paused ? pausedSeconds : nil,
-                    paused: run.state == .paused, showName: showName)
+                guard let plan = snapshot.plan(run.planID), let state = RitualAttributes.contentState(for: run) else { continue }
                 updates.append(Update(runID: run.id, planName: plan.content.title, state: state,
                                       mayStart: requested.contains(run.id)))
             }
@@ -56,14 +61,12 @@ final class RitualActivities {
                     await activity.end(nil, dismissalPolicy: .immediate)
                 }
                 for item in batch {
-                    let content = ActivityContent(state: item.state, staleDate: nil)
-                    if let activity = Activity<RitualAttributes>.activities.first(where: { $0.attributes.runID == item.runID }) {
-                        if activity.content.state != item.state { await activity.update(content) }
-                    } else if item.mayStart {
+                    let found = await Self.updateExisting(runID: item.runID, state: item.state)
+                    if !found && item.mayStart {
                         do {
                             _ = try Activity.request(
                                 attributes: RitualAttributes(runID: item.runID, planName: item.planName),
-                                content: content, pushType: nil)
+                                content: ActivityContent(state: item.state, staleDate: nil), pushType: nil)
                         } catch {
                             Logger(subsystem: "HookHack", category: "Ritual")
                                 .error("Live Activity を開始できませんでした: \(error.localizedDescription, privacy: .private)")

@@ -2,6 +2,7 @@ import Foundation
 import SwiftUI
 import UIKit
 import HookHackCore
+import HookHackStore
 
 struct RitualScreen: View {
     @Environment(AppModel.self) private var model
@@ -63,6 +64,10 @@ struct RitualScreen: View {
             if phase == .background, let active, active.state == .paused, noteDraft != nil {
                 act(.saveNote, on: active)
             }
+        }
+        .onChange(of: active?.stepProgress) { old, new in
+            // 画面外で再開・移動した手順の下書きを、次の休止に持ち越さない。
+            if new?.state != .paused || old?.currentIndex != new?.currentIndex { noteDraft = nil }
         }
         .task(id: active?.state == .paused && scene == .active) {
             guard active?.state == .paused else { breakReminder = .off; return }

@@ -83,8 +83,7 @@ struct RitualStepView: View {
     }
 
     private var progress: some View {
-        let remaining = run.steps.dropFirst(run.currentIndex).filter { !run.shortened || $0.essential }.count
-        let total = run.results.count + remaining
+        let total = run.results.count + run.remainingStepCount
         let label = "\(min(total, run.results.count + 1)) / \(total)"
         return VStack(alignment: .leading, spacing: Space.small) {
             ViewThatFits(in: .horizontal) {

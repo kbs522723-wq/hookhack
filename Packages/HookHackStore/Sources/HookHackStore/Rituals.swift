@@ -1,6 +1,12 @@
 import Foundation
 import HookHackCore
 
+public struct RitualCompletion: Identifiable, Sendable {
+    public let run: RitualRun
+    public let record: Opportunity
+    public var id: String { run.id }
+}
+
 extension HookStore {
     @discardableResult
     public func startRitual(planID: String, opportunityID: String? = nil, prompted: Bool = false,
@@ -24,6 +30,42 @@ extension HookStore {
             return try db.records(RitualRun.self, clause + " AND plan_id = ?" + order, [.text(planID)])
         }
         return try db.records(RitualRun.self, clause + order)
+    }
+
+    public func ritualRun(id: String) throws -> RitualRun? {
+        try db.records(RitualRun.self, "WHERE id = ?", [.text(id)]).first
+    }
+
+    public func advanceRitual(_ run: RitualRun, to next: RitualRun, operationID: String? = nil) throws -> RitualCompletion? {
+        guard next != run else { return nil }
+        var finish: RitualCompletion?
+        if next.state == .finished {
+            guard let row = try opportunity(id: next.opportunityID) else { throw CocoaError(.coderReadCorrupt) }
+            finish = RitualCompletion(run: next, record: row)
+        }
+        try saveRitualRun(next, replacing: run, operationID: operationID)
+        return finish
+    }
+
+    /// ボタンに渡した進行を使う。再送でも、控えを作った時点ではなく現在の実行を返す。
+    public func advanceRitual(runID: String, showing progress: RitualStepProgress,
+                              action: RitualStepAction, at date: Date) throws -> RitualRun? {
+        let operationID = ["ritualStep", runID, String(progress.currentIndex), String(progress.resultCount),
+                           progress.state.rawValue, progress.version, action.rawValue].joined(separator: ":")
+        var current = try ritualRun(id: runID)
+        while let run = current {
+            let next = action.applyingFromActivity(to: run, showing: progress, at: date)
+            guard next != run else { return run }
+            do {
+                _ = try advanceRitual(run, to: next, operationID: operationID)
+                return try ritualRun(id: runID)
+            } catch let error as HookStoreError {
+                // 別の接続が先に保存した。進行が同じ一手の編集だけなら、編集後の値に適用する。
+                current = try ritualRun(id: runID)
+                guard current != run else { throw error }
+            }
+        }
+        return nil
     }
 
     @discardableResult

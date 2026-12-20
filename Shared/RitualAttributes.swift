@@ -1,17 +1,15 @@
 import ActivityKit
 import Foundation
+import HookHackCore
 
 nonisolated struct RitualAttributes: ActivityAttributes {
+    typealias ContentState = RitualActivityState
+
     let runID: String
     let planName: String
 
-    nonisolated struct ContentState: Codable, Hashable {
-        let step: String
-        let index: Int
-        let total: Int
-        let endsAt: Date?
-        let pausedSeconds: Int?
-        let paused: Bool
-        let showName: Bool
+    static func contentState(for run: RitualRun?) -> ContentState? {
+        guard let run else { return nil }
+        return ContentState(run: run, showName: HookEnvironment.defaults.bool(forKey: HookEnvironment.lockTitleKey))
     }
 }

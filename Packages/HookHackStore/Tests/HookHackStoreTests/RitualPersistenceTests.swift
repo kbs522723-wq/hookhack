@@ -10,6 +10,94 @@ private func timedRitual(in store: HookStore, at date: Date) async throws -> Rit
     return try await store.startRitual(planID: plan.id, at: date, operationID: "start")
 }
 
+private func threeStepRitual(in store: HookStore, at date: Date) async throws -> RitualRun {
+    let content = PlanContent(title: "朝", kind: .ritual, cue: Cue(), firstAction: "窓を開ける",
+                              steps: [RitualStep(id: "a", title: "窓を開ける", seconds: 60),
+                                      RitualStep(id: "b", title: "呼吸"),
+                                      RitualStep(id: "c", title: "本を開く", essential: true)])
+    let plan = try await store.createPlan(content, at: date)
+    return try await store.startRitual(planID: plan.id, at: date, operationID: "start")
+}
+
+@Test func activityReplayAndStaleButtonsReturnTheCurrentRunWithoutWriting() async throws {
+    let t = Date(timeIntervalSinceReferenceDate: 0)
+    let db = try HookStore(inMemory: .current)
+    let run = try await threeStepRitual(in: db, at: t)
+    let before = try await db.exportJSON()
+    let first = try await db.advanceRitual(runID: run.id, showing: run.stepProgress, action: .complete, at: t + 1)
+    let next = try #require(first)
+    #expect(next.results.map(\.stepID) == ["a"])
+    let after = try await db.exportJSON()
+    let oldCounts = try await db.inspectImport(before)
+    let newCounts = try await db.inspectImport(after)
+    #expect(newCounts.receipts == oldCounts.receipts + 1)
+    let replay = try await db.advanceRitual(runID: run.id, showing: run.stepProgress, action: .complete, at: t + 2)
+    let stale = try await db.advanceRitual(runID: run.id, showing: run.stepProgress, action: .skip, at: t + 3)
+    #expect(replay == next && stale == next)
+    let unchanged = try await db.exportJSON()
+    #expect(unchanged == after)
+    let saved = try await db.stepResults(planID: run.planID)
+    #expect(saved == next.results)
+
+    // アプリが先に休止した後も、以前の完了の控えに表示を戻さない。
+    let paused = next.pausing(at: t + 4)
+    _ = try await db.advanceRitual(next, to: paused)
+    let old = try await db.advanceRitual(runID: run.id, showing: run.stepProgress, action: .complete, at: t + 5)
+    let late = try await db.advanceRitual(runID: run.id, showing: next.stepProgress, action: .complete, at: t + 6)
+    #expect(old == paused && late == paused)
+    await #expect(throws: HookStoreError.self) {
+        _ = try await db.advanceRitual(next, to: next.skippingStep(at: t + 7))
+    }
+}
+
+@Test func activityCanPauseTwiceOnOneStepAndPreservesOnlyActiveSeconds() async throws {
+    let t = Date(timeIntervalSinceReferenceDate: 0)
+    let db = try HookStore(inMemory: .current)
+    let run = try await threeStepRitual(in: db, at: t)
+    func press(_ action: RitualStepAction, on shown: RitualRun, after seconds: TimeInterval) async throws -> RitualRun {
+        let result = try await db.advanceRitual(runID: shown.id, showing: shown.stepProgress, action: action, at: t + seconds)
+        return try #require(result)
+    }
+    let paused = try await press(.pause, on: run, after: 5)
+    #expect(paused.state == .paused)
+    _ = try await db.advanceRitual(paused, to: paused.savingReturnNote("カーテンを開ける"))
+    let resumed = try await press(.resume, on: paused, after: 20)
+    #expect(resumed.state == .running && resumed.returnNote == "カーテンを開ける")
+    let oldPause = try await press(.pause, on: run, after: 21)
+    #expect(oldPause == resumed)
+    let again = try await press(.pause, on: resumed, after: 22)
+    #expect(again.state == .paused && again.stepElapsedAtUpdate == 7)
+    let oldResume = try await press(.resume, on: paused, after: 23)
+    #expect(oldResume == again)
+    let active = try await press(.resume, on: again, after: 40)
+    let second = try await press(.complete, on: active, after: 43)
+    #expect(second.returnNote == nil && second.results.first?.activeSeconds == 10)
+    let last = try await press(.skip, on: second, after: 45)
+    #expect(last.results.map(\.disposition) == [.completed, .skipped])
+    let stored = try await db.ongoingRuns()
+    #expect(stored == [last])
+}
+
+@Test func onlyTheAppFinishesTheLastStepAndGetsTheRecord() async throws {
+    let t = Date(timeIntervalSinceReferenceDate: 0)
+    let db = try HookStore(inMemory: .current)
+    let run = try await timedRitual(in: db, at: t)
+    let before = try await db.exportJSON()
+    let same = try await db.advanceRitual(run, to: run)
+    #expect(same == nil)
+    for action in [RitualStepAction.complete, .skip] {
+        let ignored = try await db.advanceRitual(runID: run.id, showing: run.stepProgress, action: action, at: t + 1)
+        #expect(ignored == run)
+    }
+    let unchanged = try await db.exportJSON()
+    #expect(unchanged == before)
+    let done = run.completingStep(at: t + 2)
+    let completion = try await db.advanceRitual(run, to: done)
+    #expect(completion?.run == done && completion?.record.id == run.opportunityID)
+    let late = try await db.advanceRitual(runID: run.id, showing: run.stepProgress, action: .pause, at: t + 3)
+    #expect(late == done)
+}
+
 @Test func storedStepsReadBothFormatsWithoutReturnNote() throws {
     let decoder = JSONDecoder()
     let step = #"{"stepID":"a","disposition":"completed","recordedAt":0}"#

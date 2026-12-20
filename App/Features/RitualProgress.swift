@@ -9,21 +9,15 @@ nonisolated enum RitualAction: Sendable {
 
     func applying(to run: RitualRun, at now: Date) -> RitualRun {
         switch self {
-        case .complete: run.completingStep(at: now)
-        case .skip: run.skippingStep(at: now)
-        case .pause: run.pausing(at: now)
-        case .resume: run.resuming(at: now)
+        case .complete: RitualStepAction.complete.applying(to: run, at: now)
+        case .skip: RitualStepAction.skip.applying(to: run, at: now)
+        case .pause: RitualStepAction.pause.applying(to: run, at: now)
+        case .resume: RitualStepAction.resume.applying(to: run, at: now)
         case .shorten: run.shortening(at: now)
         case .saveNote, .selectBreak: run
         case let .abandon(handoff): run.abandoning(at: now, handoffNote: handoff)
         }
     }
-}
-
-nonisolated struct RitualCompletion: Identifiable, Sendable {
-    let run: RitualRun
-    let record: Opportunity
-    var id: String { run.id }
 }
 
 extension HookStore {
@@ -34,17 +28,6 @@ extension HookStore {
         guard let plan = try plan(id: planID), plan.status == .active,
               plan.kind == .ritual, !plan.content.steps.isEmpty else { return nil }
         return try startRitual(planID: planID, at: now, operationID: UUID().uuidString)
-    }
-
-    func advanceRitual(_ run: RitualRun, to next: RitualRun) throws -> RitualCompletion? {
-        guard next != run else { return nil }
-        var finish: RitualCompletion?
-        if next.state == .finished {
-            guard let row = try opportunity(id: next.opportunityID) else { throw CocoaError(.coderReadCorrupt) }
-            finish = RitualCompletion(run: next, record: row)
-        }
-        try saveRitualRun(next, replacing: run)
-        return finish
     }
 }
 

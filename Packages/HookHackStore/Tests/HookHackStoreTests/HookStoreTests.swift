@@ -207,6 +207,24 @@ func startsRespectScheduleAndReplayTheFirstResult(_ kind: CueKind) async throws 
     #expect(notes.count == 1 && notes.first?.runID == nil)
 }
 
+@Test func twoConnectionsAdvanceTheSameActivityDisplayOnlyOnce() async throws {
+    try await withFile { url in
+        let app = try HookStore(fileURL: url, calendar: utc)
+        let intent = try HookStore(fileURL: url, calendar: utc)
+        var content = ritual
+        content.steps.append(RitualStep(id: "c", title: "眠る"))
+        let plan = try await app.createPlan(content, at: monday)
+        let run = try await app.startRitual(planID: plan.id, at: monday, operationID: "start")
+        async let first = intent.advanceRitual(runID: run.id, showing: run.stepProgress, action: .complete, at: monday + 1)
+        async let second = app.advanceRitual(runID: run.id, showing: run.stepProgress, action: .complete, at: monday + 2)
+        let (a, b) = try await (first, second)
+        let saved = try await app.ongoingRuns()
+        #expect(a == b && a == saved.first)
+        #expect(saved.first?.results.map(\.stepID) == ["a"])
+        #expect(saved.first?.currentStep?.id == "b")
+    }
+}
+
 @Test func twoConnectionsSerializeChangesAndShareNotifications() async throws {
     try await withFile { url in
         let a = try HookStore(fileURL: url, calendar: utc)
