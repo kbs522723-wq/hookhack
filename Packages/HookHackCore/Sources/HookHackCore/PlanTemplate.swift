@@ -1,3 +1,5 @@
+import Foundation
+
 public struct PlanTemplate: Identifiable, Sendable {
     public let id: String
     private let content: PlanContent
