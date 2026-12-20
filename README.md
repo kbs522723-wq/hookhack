@@ -90,4 +90,3 @@ open HookHack.xcodeproj
 - Screen Time API による制限（配布には Apple への申請と承認が要る）
 - AlarmKit、位置情報、NFC をアプリの中で持つこと（初版は Shortcuts のオートメーションからつなぐ）
 - 複数の端末の同期。書き出しと読み込み（JSON）で移す
-- 暗い外観

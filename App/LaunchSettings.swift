@@ -20,6 +20,8 @@ nonisolated struct LaunchSettings: Sendable {
     let openURL: URL?
     /// 見本の計画でだけ、端末のモデルを呼ばずに決まった案を使う。
     let fakeSuggestions: Bool
+    /// 見本の起動でだけ、外観を明るい表示か暗い表示に決める。無ければ端末の設定に従う。
+    let darkAppearance: Bool?
     private let seedSession: UUID
 
     init(arguments: [String] = ProcessInfo.processInfo.arguments) {
@@ -47,6 +49,8 @@ nonisolated struct LaunchSettings: Sendable {
         pendingRoute = seed == .sample || (seed == .empty && route == .scratch) ? route : nil
         openURL = seed == .sample ? value("-openURL").flatMap { URL(string: $0) } : nil
         fakeSuggestions = seed == .sample && arguments.contains("-fakeSuggestions")
+        let appearance = seed == nil ? nil : value("-appearance")
+        darkAppearance = appearance == "dark" ? true : (appearance == "light" ? false : nil)
     }
 
     var now: Date { fixedDate ?? Date() }

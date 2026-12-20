@@ -76,6 +76,7 @@ struct RootView: View {
                 case let .pause(id): PauseScreen(planID: id)
                 }
             }
+            .preferredColorScheme(model.settings.colorScheme)
             .sheet(isPresented: $scratchOverAction) {
                 NavigationStack {
                     ScratchNotesScreen(quickEntry: scratchTarget(for: destination))
@@ -89,7 +90,7 @@ struct RootView: View {
         .environment(cache)
         .foregroundStyle(Ink.ink)
         .tint(Ink.accent)
-        .preferredColorScheme(.light)
+        .preferredColorScheme(model.settings.colorScheme)
         .task(id: model.retry) { await model.observe() }
         .task(id: model.data != nil) {
             guard let data = model.data, !checkedRestoration else { return }
@@ -278,7 +279,7 @@ private struct PlanStack: View {
             }
             .foregroundStyle(Ink.ink)
             .tint(Ink.accent)
-            .preferredColorScheme(.light)
+            .preferredColorScheme(model.settings.colorScheme)
         }
         .task(id: model.data != nil) {
             if let focusedPlanID, let data = model.data, !data.today.contains(where: { $0.id == focusedPlanID }) {
@@ -319,4 +320,9 @@ private struct PlanStack: View {
     private func open(_ id: String) {
         path.append(.detail(id))
     }
+}
+
+private extension LaunchSettings {
+    /// 無ければ端末の設定に従う。試験の起動でだけ決める。
+    var colorScheme: ColorScheme? { darkAppearance.map { $0 ? .dark : .light } }
 }
