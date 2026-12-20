@@ -61,7 +61,8 @@ struct RitualScreen: View {
             }
         }
         .onChange(of: scene) { _, phase in
-            if phase == .background, let active, active.state == .paused, noteDraft != nil {
+            // 通知センターを引き下げた間（inactive）にも、そこのライブアクティビティから再開できる。手前を離れたらすぐ保存する。
+            if phase != .active, let active, active.state == .paused, noteDraft != nil {
                 act(.saveNote, on: active)
             }
         }
