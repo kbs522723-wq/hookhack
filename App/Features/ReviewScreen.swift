@@ -21,13 +21,12 @@ struct ReviewScreen: View {
 
     var body: some View {
         let target = model.settings.capture
-        let skeletons = placeholders
         StorePage(key: target == "review-empty" ? "review-empty" : target == "review-row-open" ? "review-row-open" : "review",
                   load: { try await $0.reviews(at: model.now, calendar: model.settings.calendar) },
                   isEmpty: { $0.isEmpty }) { reviews in
             page(reviews)
         } placeholder: {
-            if target == "review-empty" { emptyPage } else { page(skeletons) }
+            if target == "review-empty" { emptyPage } else { page(placeholders) }
         } emptyView: { emptyPage }
         .navigationTitle("ふりかえり")
         .sheet(item: $sheet) { item in
@@ -50,16 +49,18 @@ struct ReviewScreen: View {
     }
 
     private var placeholders: [PlanReview] {
-        let ranges = (try? PlanReview.ranges(endingAt: model.now, calendar: model.settings.calendar)) ?? []
-        let sample = SampleData.make(reference: model.now, calendar: model.settings.calendar)
+        let calendar = model.settings.calendar
+        let now = model.now
+        guard let ranges = try? PlanReview.ranges(endingAt: now, calendar: calendar) else { return [] }
+        let sample = SampleData.make(reference: now, calendar: calendar)
         return (sample?.plans ?? [Fixture.reading]).map { plan in
             let weeks = ranges.map { week in
-                let days = Schedule.days(for: plan, in: week, calendar: model.settings.calendar)
+                let days = Schedule.days(for: plan, in: week, calendar: calendar)
                 let metrics = WeeklyMetrics.calculate(for: plan, in: week, scheduledDays: days,
-                                                      opportunities: sample?.opportunities ?? [])
+                                                      opportunities: sample?.opportunities ?? [], calendar: calendar)
                 return ReviewWeek(range: week, metrics: metrics, reflection: nil)
             }
-            return PlanReview(plan: plan, weeks: weeks)
+            return PlanReview(plan: plan, weeks: weeks, calendar: calendar)
         }
     }
 

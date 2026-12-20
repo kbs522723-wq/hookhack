@@ -9,16 +9,10 @@ nonisolated enum ReviewPeriod: String, CaseIterable {
     }
 }
 
-nonisolated struct ReviewWeek: Sendable {
-    let range: WeekRange
-    let metrics: WeeklyMetrics
-    var scheduled: Int? { metrics.scheduled }
-    let reflection: Reflection?
-}
-
 nonisolated struct PlanReview: Sendable {
     let plan: Plan
     let weeks: [ReviewWeek]
+    let calendar: Calendar
     var trialResult: ReminderTrialResult?
 
     func selected(_ period: ReviewPeriod) -> ArraySlice<ReviewWeek> {
@@ -30,11 +24,15 @@ nonisolated struct PlanReview: Sendable {
     }
 
     func trend(_ period: ReviewPeriod) -> ArraySlice<ReviewWeek> {
-        weeks.dropLast(period == .previous ? 1 : 0).suffix(4)
+        weeks[..<selected(period).endIndex].trend(since: plan.createdAt, calendar: calendar)
+    }
+
+    func carryover(_ period: ReviewPeriod) -> (start: LocalDay, note: String)? {
+        weeks[..<selected(period).endIndex].carryover
     }
 
     static func ranges(endingAt date: Date, calendar: Calendar) throws -> [WeekRange] {
-        try (-4...0).map { offset in
+        try (-11...0).map { offset in
             guard let day = calendar.date(byAdding: .day, value: 7 * offset, to: date),
                   let week = WeekRange(containing: day, calendar: calendar) else {
                 throw CocoaError(.coderInvalidValue)
@@ -85,7 +83,8 @@ extension HookStore {
                 let metrics = try self.metrics(for: plan, in: week, records: records, calendar: calendar)
                 return try ReviewWeek(range: week, metrics: metrics, reflection: reflection(planID: plan.id, weekStart: week.start))
             }
-            return try PlanReview(plan: plan, weeks: summaries, trialResult: reminderTrialResult(for: plan, on: today))
+            return try PlanReview(plan: plan, weeks: summaries, calendar: calendar,
+                                  trialResult: reminderTrialResult(for: plan, on: today))
         }
     }
 }

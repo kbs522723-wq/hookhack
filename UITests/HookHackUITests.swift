@@ -231,6 +231,25 @@ final class HookHackUITests: HookHackUITestCase {
     }
 
     @MainActor
+    func testExpandedReviewShowsWeeklyChartsAndMissingAnswers() {
+        let app = launch(seed: "sample")
+        tap("tab.review", in: app)
+        let row = first(app, prefix: "review.row.")
+        let plan = String(row.identifier.dropFirst("review.row.".count))
+        XCTAssertFalse(app.staticTexts["review.average.heading.\(plan)"].exists)
+        XCTAssertFalse(app.descendants(matching: .any).matching(identifier: "review.carryover.\(plan)").firstMatch.exists)
+        row.tap()
+        let chart = scrollTo("review.chart.\(plan)", inside: "review.scroll", in: app)
+        waitForLabel("通知あり0回、通知なし3回", on: chart)
+        let heading = scrollTo("review.average.heading.\(plan)", inside: "review.scroll", in: app)
+        XCTAssertEqual(heading.label, "4問の平均")
+        let empty = scrollTo("review.average.empty.\(plan)", inside: "review.scroll", in: app)
+        XCTAssertEqual(empty.label, "4問の回答なし")
+        let amount = scrollTo("review.amount.chart.\(plan)", inside: "review.scroll", in: app)
+        waitForLabel("ページ", on: amount)
+    }
+
+    @MainActor
     func testReminderTrialShowsItsOwnDatesAndCountsAfterRelaunch() {
         let session = ["-seedSession", UUID().uuidString]
         let app = launch(seed: "sample", now: "2026-12-20T09:41:00+09:00", extra: session)

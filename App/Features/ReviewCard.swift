@@ -28,6 +28,17 @@ struct ReviewCard: View {
             .accessibilityValue(expanded ? "割合を表示中" : "割合を表示")
             .accessibilityIdentifier("review.row.\(plan.id)")
 
+            if let carryover = review.carryover(period) {
+                VStack(alignment: .leading, spacing: Space.tiny) {
+                    Text("\(carryover.start.month)/\(carryover.start.day)の週に決めた、来週変えること")
+                        .font(.subheadline.weight(.medium))
+                    Text(carryover.note)
+                }
+                .fixedSize(horizontal: false, vertical: true).skeletonInk()
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("review.carryover.\(plan.id)")
+            }
+
             if expanded {
                 details
                 if plan.kind == .replace { replacementDetails }
@@ -75,15 +86,7 @@ struct ReviewCard: View {
                 }
             }
 
-            Text("週ごとの開始回数").font(.subheadline.weight(.medium)).skeletonInk()
-            Chart(Array(review.trend(period)), id: \.range.start) { week in
-                let start = week.range.start
-                BarMark(x: .value("週の始まり", "\(start.month)/\(start.day)"),
-                        y: .value("始めた回数", week.metrics.started))
-                    .foregroundStyle(Ink.accent)
-            }
-            .tint(Ink.accent).frame(height: 86).skeletonInk()
-            .accessibilityIdentifier("review.chart.\(plan.id)")
+            ReviewCharts(weeks: Array(review.trend(period)), plan: plan, expanded: expanded)
 
             if period == .four {
                 Menu("週のふりかえり") {
@@ -140,11 +143,6 @@ struct ReviewCard: View {
                 for (answer, count) in week.metrics.automaticity { result[answer, default: 0] += count }
             }
             Text("自然に始められたか　はい\(counts[.yes, default: 0])・少し\(counts[.partly, default: 0])・いいえ\(counts[.no, default: 0])")
-            ForEach(Array(weeks), id: \.range.start) { week in
-                if let answers = week.reflection?.srbai, answers.scores.allSatisfy({ (1...7).contains($0) }) {
-                    Text("\(week.range.start.month)/\(week.range.start.day)の週　4問の平均 \(answers.average.formatted())")
-                }
-            }
         }
         .font(.subheadline).skeletonInk().accessibilityElement(children: .combine)
         .accessibilityIdentifier("review.rates.\(plan.id)")
@@ -195,6 +193,112 @@ struct ReviewCard: View {
         .font(.subheadline).monospacedDigit().skeletonInk()
         .fixedSize(horizontal: false, vertical: true)
         .accessibilityElement(children: .combine)
+    }
+}
+
+private extension ReviewWeek {
+    nonisolated var dateLabel: String { "\(range.start.month)/\(range.start.day)" }
+}
+
+private struct ReviewCharts: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .caption) private var chartHeight: CGFloat = 100
+    let weeks: [ReviewWeek]
+    let plan: Plan
+    let expanded: Bool
+
+    // どのグラフでも、記録のない週の位置を空けておく。
+    private var labels: [String] { weeks.map(\.dateLabel) }
+    private var ticks: [String] {
+        let limit = typeSize.isAccessibilitySize ? 2 : 4
+        let dates = labels
+        guard dates.count > limit else { return dates }
+        return (0..<limit).map { dates[$0 * (dates.count - 1) / (limit - 1)] }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.small) {
+            Text("週ごとの開始回数").font(.subheadline.weight(.medium)).skeletonInk()
+            starts
+            if expanded {
+                Text("4問の平均").font(.subheadline.weight(.medium)).skeletonInk()
+                    .accessibilityIdentifier("review.average.heading.\(plan.id)")
+                averages
+                if let unit = plan.content.unit,
+                   let last = weeks.last(where: { $0.amount(for: unit) != nil }),
+                   let total = last.amount(for: unit) {
+                    Text("量（\(unit)）").font(.subheadline.weight(.medium)).skeletonInk()
+                    amounts(unit: unit)
+                        .accessibilityLabel("\(weeks.count)週の量。\(last.dateLabel)の週は\(total.formatted())\(unit)")
+                        .accessibilityIdentifier("review.amount.chart.\(plan.id)")
+                }
+            }
+        }
+    }
+
+    private var starts: some View {
+        Chart(weeks, id: \.range.start) { week in
+            BarMark(x: .value("週の始まり", week.dateLabel),
+                    y: .value("始めた回数", week.promptedStarts))
+                .foregroundStyle(by: .value("通知", "通知あり"))
+            BarMark(x: .value("週の始まり", week.dateLabel),
+                    y: .value("始めた回数", week.metrics.unpromptedStarts))
+                .foregroundStyle(by: .value("通知", "通知なし"))
+        }
+        .chartForegroundStyleScale(["通知あり": Ink.accent, "通知なし": Ink.accent.opacity(0.45)])
+        .chartXAxis { AxisMarks(values: ticks) { _ in AxisValueLabel() } }
+        .frame(height: chartHeight * 1.25).skeletonInk()
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(startsDescription)
+        .accessibilityIdentifier("review.chart.\(plan.id)")
+    }
+
+    private var startsDescription: String {
+        guard let last = weeks.last else { return "週ごとの開始回数。対象の週なし" }
+        return "\(weeks.count)週の開始回数。最新の週は通知あり\(last.promptedStarts)回、通知なし\(last.metrics.unpromptedStarts)回"
+    }
+
+    @ViewBuilder private var averages: some View {
+        if let last = weeks.last(where: { $0.average != nil }), let average = last.average {
+            // 未回答の週をまたいで線を引かない。
+            Chart(weeks.split(whereSeparator: { $0.average == nil }), id: \.startIndex) { run in
+                ForEach(run, id: \.range.start) { week in
+                    if let value = week.average {
+                        let x = PlottableValue<String>.value("週の始まり", week.dateLabel)
+                        let y = PlottableValue<Double>.value("4問の平均", value)
+                        LineMark(x: x, y: y, series: .value("回答した週", run.startIndex))
+                            .foregroundStyle(Ink.accent)
+                            .accessibilityHidden(true)
+                        PointMark(x: x, y: y).foregroundStyle(Ink.accent)
+                    }
+                }
+            }
+            .chartXScale(domain: labels)
+            .chartXAxis { AxisMarks(values: ticks) { _ in AxisValueLabel() } }
+            .chartYScale(domain: 1.0...7.0)
+            .chartYAxis { AxisMarks(values: [1.0, 3.0, 5.0, 7.0]) }
+            .frame(height: chartHeight).skeletonInk()
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("\(weeks.count)週の4問の平均。\(last.dateLabel)の週は\(average.formatted())")
+            .accessibilityIdentifier("review.average.chart.\(plan.id)")
+        } else {
+            Text("4問の回答なし").font(.subheadline).skeletonInk()
+                .accessibilityIdentifier("review.average.empty.\(plan.id)")
+        }
+    }
+
+    private func amounts(unit: String) -> some View {
+        Chart(weeks, id: \.range.start) { week in
+            if let total = week.amount(for: unit) {
+                BarMark(x: .value("週の始まり", week.dateLabel), y: .value("量", total))
+                    .foregroundStyle(Ink.accent)
+                    .accessibilityValue("\(total.formatted())\(unit)")
+            }
+        }
+        .chartXScale(domain: labels)
+        .chartXAxis { AxisMarks(values: ticks) { _ in AxisValueLabel() } }
+        .frame(height: chartHeight).skeletonInk()
+        .accessibilityElement(children: .contain)
     }
 }
 
