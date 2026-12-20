@@ -11,6 +11,11 @@ on:
       - ".github/workflows/testflight.yml"
   pull_request:
   workflow_dispatch:
+    inputs:
+      only_testing:
+        description: "画面の試験を1つに絞る（例: HookHackUITests/HookHackUITests/testX）。空なら全部を回す"
+        required: false
+        default: ""
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -129,7 +134,11 @@ jobs:
       # 失敗したテストの録画は、XCUITest が結果に添付する。全体の録画は持たない。
       # CI の仮想マシンでは、画面への問い合わせがまれに時間切れになる。落ちたテストだけ1回やり直す。
       - name: テストを実行する
+        env:
+          ONLY_TESTING: ${{ inputs.only_testing }}
         run: |
+          ONLY=()
+          if [ -n "${ONLY_TESTING}" ]; then ONLY=("-only-testing:${ONLY_TESTING}"); fi
           xcodebuild test-without-building \
             -project HookHack.xcodeproj \
             -scheme HookHack \
@@ -139,6 +148,7 @@ jobs:
             -parallel-testing-enabled NO \
             -retry-tests-on-failure -test-iterations 2 \
             -skip-testing:HookHackUITests/MotionTourUITests \
+            "${ONLY[@]}" \
             2>&1 | tee build/logs/test.log | xcbeautify --renderer github-actions
 
       # やり直しで通ったテストも隠さず残す。
@@ -157,7 +167,7 @@ jobs:
 
       # 動きを目で確かめるための短い通し操作だけを、別に録画する。
       - name: 動きの通し操作を録画する
-        if: always()
+        if: always() && inputs.only_testing == ''
         run: |
           xcrun simctl io "$SIM_UDID" recordVideo --codec h264 --force build/artifacts/motion-tour.mov &
           REC_PID=$!
