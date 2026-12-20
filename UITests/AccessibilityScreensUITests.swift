@@ -45,7 +45,15 @@ final class AccessibilityScreensUITests: HookHackUITestCase {
 
     @MainActor
     func testDarkAppearanceScreens() {
-        // 同じ画面を明るい表示でも撮り、明るさの判定が見分けられることを先に確かめる。
+        // 引数を渡さずに、端末の外観に従うかを確かめる。Info.plist で明るい表示に固定していると明るいまま。
+        XCUIDevice.shared.appearance = .dark
+        defer { XCUIDevice.shared.appearance = .light }
+        let system = launch(seed: "sample")
+        _ = element("today.date", in: system)
+        assertDark("system-dark-today")
+        system.terminate()
+
+        // 同じ画面を明るい表示でも撮り、明るさの判定が見分けられることを確かめる。
         let light = launch(seed: "sample", extra: ["-appearance", "light"])
         _ = element("today.date", in: light)
         XCTAssertGreaterThan(screenLuminance(named: "light-today"), 0.6)

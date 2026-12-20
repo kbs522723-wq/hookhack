@@ -55,7 +55,6 @@ targets:
         CFBundleDisplayName: フックハック
         HookHackAppGroup: "$(HOOKHACK_APP_GROUP)"
         NSSupportsLiveActivities: true
-        UIUserInterfaceStyle: Light
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         ITSAppUsesNonExemptEncryption: false
