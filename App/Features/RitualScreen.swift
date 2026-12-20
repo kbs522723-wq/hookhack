@@ -19,8 +19,9 @@ struct RitualScreen: View {
     @State private var retry = 0
     @State private var busy = false
     @State private var error: String?
-    // 脱線メモと終えたあとの記録は、1つのシートで出し分ける。シートの修飾子を重ねると、内側のものが出ないことがある。
-    @State private var sheet: RitualSheet?
+    // 脱線メモはシートで重ねず、儀式の画面の先に開く。メニューからシートを出すと、儀式の全画面ごと閉じた（CI の画面の試験）。
+    @State private var scratch = false
+    @State private var completion: RitualCompletion?
     @State private var finished = false
     @State private var lastStep: RitualRun?
 
@@ -35,7 +36,7 @@ struct RitualScreen: View {
                 RitualStepView(run: run, handoff: handoff,
                                returnNote: Binding(get: { noteDraft ?? run.returnNote ?? "" }, set: { noteDraft = $0 }),
                                breakReminder: breakReminder, act: { act($0, on: run) },
-                               scratch: { sheet = .scratch }, busy: busy || finished || !loaded)
+                               scratch: { scratch = true }, busy: busy || finished || !loaded)
             }
         } placeholder: {
             let plan = model.data?.plan(planID) ?? Fixture.plans.first { $0.kind == .ritual }
@@ -78,15 +79,13 @@ struct RitualScreen: View {
             breakReminder = current
         }
         .task(id: [model.data == nil ? 0 : 1, retry]) { await load() }
-        .sheet(item: $sheet, onDismiss: { if finished { dismiss() } }) { item in
+        .navigationDestination(isPresented: $scratch) {
+            ScratchNotesScreen(runID: runID, pushed: true)
+        }
+        .sheet(item: $completion, onDismiss: { dismiss() }) { item in
             NavigationStack {
-                switch item {
-                case .scratch:
-                    ScratchNotesScreen(runID: runID)
-                case let .completion(end):
-                    RecordScreen(planID: planID, record: end.record, canChoose: false, fromHistory: true,
-                                 completedRunID: end.id)
-                }
+                RecordScreen(planID: planID, record: item.record, canChoose: false, fromHistory: true,
+                             completedRunID: item.id)
             }
         }
         .operationAlert($error)
@@ -142,7 +141,7 @@ struct RitualScreen: View {
                     finished = true
                     lastStep = end.run
                     UINotificationFeedbackGenerator().notificationOccurred(.success)
-                    sheet = .completion(end)
+                    completion = end
                 } else if case .abandon = action {
                     dismiss()
                 } else if closeAfterSave {
@@ -155,18 +154,6 @@ struct RitualScreen: View {
                 await model.reload()
                 self.error = error.localizedDescription
             }
-        }
-    }
-}
-
-private enum RitualSheet: Identifiable {
-    case scratch
-    case completion(RitualCompletion)
-
-    var id: String {
-        switch self {
-        case .scratch: "scratch"
-        case let .completion(end): "completion.\(end.id)"
         }
     }
 }
