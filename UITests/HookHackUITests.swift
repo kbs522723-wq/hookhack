@@ -422,25 +422,11 @@ final class HookHackUITests: HookHackUITestCase {
         let app = launch(seed: "sample", extra: ["-pendingRoute", "ritual"])
         waitForLabel("明かりを落とす", on: element("ritual.step", in: app))
         tap("ritual.more", in: app)
-        // メニューが開き終えるのを、もう1つの項目が押せる状態になることで待つ。
-        let end = app.buttons["ritual.end"]
-        wait(for: [expectation(for: NSPredicate(format: "hittable == true"), evaluatedWith: end)], timeout: 20)
+        // メニューの項目は、開き終えてから押す。
+        let item = app.buttons["ritual.scratch"]
+        wait(for: [expectation(for: NSPredicate(format: "hittable == true"), evaluatedWith: item)], timeout: 20)
         Thread.sleep(forTimeInterval: 1)
-        // 同じ識別子の要素が、メニューの外（「…」の下）にも出ていることがある。押せるもののうち、木の後ろ（開いたメニュー）を押す。
-        let items = app.buttons.matching(identifier: "ritual.scratch")
-        let before = frames(items) + " more=\(frames(app.buttons.matching(identifier: "ritual.more")))"
-            + " end=\(frames(app.buttons.matching(identifier: "ritual.end")))"
-            + " window=\(app.windows.firstMatch.frame.integral)"
-        let item = items.allElementsBoundByIndex.last(where: { $0.isHittable }) ?? items.firstMatch
         item.tap()
-        if !app.buttons["scratch.close"].waitForExistence(timeout: 20) {
-            // ログの1行は4000字ほどで切れる。画面の木をそのまま出さず、見分けに要る値だけを出す。
-            let step = app.descendants(matching: .any)["ritual.step"]
-            XCTFail("脱線メモのシートが出ない: before=\(before) after=\(frames(items))"
-                    + " ritualHittable=\(step.exists && step.isHittable)"
-                    + " " + screenSummary(app))
-            return
-        }
         let field = element("scratch.text", in: app)
         field.tap()
         field.typeText("Buy milk\n")
@@ -579,31 +565,6 @@ class HookHackUITestCase: XCTestCase {
         }
         XCTAssertTrue(item.isHittable, id)
         return item
-    }
-
-    /// 失敗の報告用に、同じ識別子の要素の数と、それぞれの位置・押せるかを並べる。
-    @MainActor
-    func frames(_ query: XCUIElementQuery) -> String {
-        let all = query.allElementsBoundByIndex
-        return "\(all.count)[" + all.map { "\($0.frame.integral) h=\($0.isHittable)" }.joined(separator: ";") + "]"
-    }
-
-    /// 失敗の報告用に、いまの画面にある見出しと識別子を短く並べる。UUID の部分は「*」にまとめる。
-    @MainActor
-    func screenSummary(_ app: XCUIApplication) -> String {
-        var ids: [String] = []
-        for line in app.debugDescription.split(separator: "\n") {
-            guard let start = line.range(of: "identifier: '") else { continue }
-            let rest = line[start.upperBound...]
-            guard let end = rest.firstIndex(of: "'") else { continue }
-            var id = String(rest[..<end])
-            if let dot = id.lastIndex(of: "."), id.distance(from: id.index(after: dot), to: id.endIndex) == 36 {
-                id = String(id[..<dot]) + ".*"
-            }
-            if !ids.contains(id) { ids.append(id) }
-        }
-        let bars = app.navigationBars.allElementsBoundByIndex.map(\.identifier)
-        return String(("bars=\(bars) ids=" + ids.joined(separator: ",")).prefix(3000))
     }
 
     @MainActor
