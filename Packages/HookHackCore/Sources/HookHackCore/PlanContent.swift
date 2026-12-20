@@ -18,12 +18,13 @@ public struct PlanContent: Codable, Equatable, Sendable {
     public var steps: [RitualStep]
     public var reminder: ReminderMode
     public var reminderTrial: ReminderTrial?
+    public var nextPlanID: String?
 
     public init(title: String, kind: PlanKind, cue: Cue, firstAction: String,
                 miniAction: String? = nil, fallbackCue: String? = nil, environment: [String] = [],
                 enjoyment: String? = nil, unit: String? = nil, oldBehavior: String? = nil,
                 relief: String? = nil, strategies: [ReplaceStrategy] = [], steps: [RitualStep] = [],
-                reminder: ReminderMode = .off, reminderTrial: ReminderTrial? = nil) {
+                reminder: ReminderMode = .off, reminderTrial: ReminderTrial? = nil, nextPlanID: String? = nil) {
         self.title = title
         self.kind = kind
         self.cue = cue
@@ -39,6 +40,7 @@ public struct PlanContent: Codable, Equatable, Sendable {
         self.steps = steps
         self.reminder = reminder
         self.reminderTrial = reminderTrial
+        self.nextPlanID = nextPlanID
     }
 
     public init(from decoder: Decoder) throws {
@@ -59,7 +61,8 @@ public struct PlanContent: Codable, Equatable, Sendable {
             steps: try fields.decodeIfPresent([RitualStep].self, forKey: .steps) ?? [],
             reminder: try fields.decodeIfPresent(ReminderMode.self, forKey: .reminder) ?? .off,
             // 試しの記録が読めなくても、計画は読めるようにする。通知はオフのまま残る。
-            reminderTrial: (try? fields.decodeIfPresent(ReminderTrial.self, forKey: .reminderTrial)) ?? nil
+            reminderTrial: (try? fields.decodeIfPresent(ReminderTrial.self, forKey: .reminderTrial)) ?? nil,
+            nextPlanID: try fields.decodeIfPresent(String.self, forKey: .nextPlanID)
         )
     }
 }

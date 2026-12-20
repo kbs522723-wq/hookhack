@@ -35,6 +35,45 @@ final class HookHackUITests: HookHackUITestCase {
     }
 
     @MainActor
+    func testReadingOffersBedtimeUntilHiddenToday() {
+        // 読書は19時に開始済み。22時の寝る準備にはまだ記録がない。
+        let app = launch(seed: "sample", now: "2026-12-17T20:00:00+09:00")
+        let reading = app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "today.detail.", "読書"
+        )).firstMatch
+        XCTAssertTrue(reading.waitForExistence(timeout: 30))
+        reading.tap()
+        scrollTo("detail.edit", inside: "detail.scroll", in: app).tap()
+        tap("editor.nextPlan", in: app)
+        _ = element("editor.nextPlan.none", in: app)
+        let choice = app.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier BEGINSWITH %@ AND label == %@", "editor.nextPlan.", "寝る準備"
+        )).firstMatch
+        XCTAssertTrue(choice.waitForExistence(timeout: 10))
+        let id = String(choice.identifier.dropFirst("editor.nextPlan.".count))
+        choice.tap()
+        tap("editor.next", in: app)
+        _ = element("editor.action", in: app)
+        tap("editor.next", in: app)
+        let save = element("editor.save", in: app)
+        save.tap()
+        let gone = NSPredicate(format: "exists == false")
+        wait(for: [expectation(for: gone, evaluatedWith: save)], timeout: 20)
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+
+        let row = element("today.next.\(id)", in: app)
+        XCTAssertEqual(row.label, "読書のあとに、寝る準備")
+        let open = element("today.next.open.\(id)", in: app)
+        XCTAssertEqual(open.label, "儀式を始める")
+        let hide = scrollTo("today.next.hide.\(id)", inside: "today.scroll", in: app)
+        XCTAssertEqual(hide.label, "今日は出さない")
+        hide.tap()
+        wait(for: [expectation(for: gone, evaluatedWith: row),
+                   expectation(for: gone, evaluatedWith: open),
+                   expectation(for: gone, evaluatedWith: hide)], timeout: 20)
+    }
+
+    @MainActor
     func testRehearsalFromDetailLeavesTodayResultUnchanged() {
         let app = launch(seed: "sample")
         let card = first(app, prefix: "today.detail.")

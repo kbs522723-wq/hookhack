@@ -103,6 +103,13 @@ struct TodayScreen: View {
                             .buttonStyle(HookButton()).accessibilityIdentifier("today.showPlans")
                     }
                 }
+                if let data = model.data {
+                    let suggestions = PlanChain.suggestions(on: data.day, plans: data.plans, opportunities: data.records,
+                                                            runs: data.ongoingRuns, hiddenPlanIDs: model.hiddenNextPlanIDs)
+                    ForEach(suggestions, id: \.target.id) { suggestion in
+                        nextPlanRow(suggestion, day: data.day)
+                    }
+                }
                 if !candidates.isEmpty {
                     Text("未確認の機会").font(.headline).skeletonInk()
                     ForEach(candidates, id: \.id) { item in
@@ -117,6 +124,27 @@ struct TodayScreen: View {
                         .id(plan.id)
                 }
             }
+        }
+    }
+
+    private func nextPlanRow(_ suggestion: PlanChain.Suggestion, day: LocalDay) -> some View {
+        let target = suggestion.target
+        let title = switch target.kind {
+        case .build: "記録する"
+        case .ritual: "儀式を始める"
+        case .replace: "1拍おく"
+        }
+        return PaperCard {
+            Text(verbatim: "\(suggestion.source.content.title)のあとに、\(target.content.title)")
+                .font(.headline).skeletonInk()
+                .accessibilityIdentifier("today.next.\(target.id)")
+            AdaptiveActions {
+                Button(title) { openAction(target) }
+                    .accessibilityIdentifier("today.next.open.\(target.id)")
+                Button("今日は出さない") { model.hideNextPlan(target.id, on: day) }
+                    .accessibilityIdentifier("today.next.hide.\(target.id)")
+            }
+            .buttonStyle(HookButton())
         }
     }
 
@@ -248,7 +276,11 @@ struct TodayScreen: View {
     }
 
     private func openAction(_ plan: Plan) {
-        perform(plan.kind == .ritual ? .ritual(plan.id, nil) : .pause(plan.id))
+        switch plan.kind {
+        case .build: sheet(.record(plan.id, nil, false))
+        case .ritual: perform(.ritual(plan.id, nil))
+        case .replace: perform(.pause(plan.id))
+        }
     }
 
     private func start(_ plan: Plan, usedMini: Bool = false, usedFallback: Bool = false) {

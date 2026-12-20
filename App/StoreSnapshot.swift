@@ -5,6 +5,7 @@ import HookHackStore
 nonisolated struct StoreSnapshot: Sendable {
     let day: LocalDay
     let plans: [Plan]
+    let planChain: PlanChain
     let today: [Plan]
     let records: [Opportunity]
     let previous: [String: Opportunity]
@@ -28,7 +29,8 @@ nonisolated struct StoreSnapshot: Sendable {
 extension HookStore {
     func screenSnapshot(at date: Date, calendar: Calendar) throws -> StoreSnapshot {
         let daily = try today(at: date)
-        let all = try plans().filter { $0.status != .archived }
+        let includingArchived = try plans()
+        let all = includingArchived.filter { $0.status != .archived }
         let visible = daily.visiblePlans(calendar: calendar)
         let previous = try previousRecords(planIDs: visible.map(\.id), before: daily.day)
         let candidates = try pendingSignals(plans: all, today: daily.opportunities)
@@ -37,7 +39,8 @@ extension HookStore {
         for item in daily.opportunities + candidates where currentRevisions[item.planID] != item.revision && versions[item.id] == nil {
             versions[item.id] = try planRevision(planID: item.planID, revision: item.revision)?.version.content
         }
-        return StoreSnapshot(day: daily.day, plans: all, today: visible, records: daily.opportunities,
+        return StoreSnapshot(day: daily.day, plans: all, planChain: PlanChain(plans: includingArchived),
+                             today: visible, records: daily.opportunities,
                              previous: previous, candidates: candidates, recordVersions: versions,
                              ongoingRuns: daily.ongoingRuns)
     }

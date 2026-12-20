@@ -12,6 +12,8 @@ final class AppModel {
     let activities = RitualActivities()
     private(set) var store: HookStore?
     private(set) var data: StoreSnapshot?
+    private(set) var hiddenNextPlanIDs = Set<String>()
+    private static let hiddenNextPlansKey = "hiddenNextPlans"
     private(set) var loadError: String?
     private(set) var generation = 0
     var retry = 0
@@ -106,6 +108,13 @@ final class AppModel {
             }
             lastAppliedRead = request
             lastSuccessfulRead = request
+            if data?.day != result.day {
+                let defaults = HookPreferences.defaults(settings)
+                let saved = defaults.dictionary(forKey: Self.hiddenNextPlansKey)
+                let ids = saved?[result.day.description] as? [String]
+                hiddenNextPlanIDs = Set(ids ?? [])
+                if saved != nil, ids == nil { defaults.removeObject(forKey: Self.hiddenNextPlansKey) }
+            }
             data = result
             loadError = nil
             generation += 1
@@ -117,6 +126,12 @@ final class AppModel {
                 loadError = error.localizedDescription
             }
         }
+    }
+
+    func hideNextPlan(_ id: String, on day: LocalDay) {
+        guard day == data?.day, hiddenNextPlanIDs.insert(id).inserted else { return }
+        HookPreferences.defaults(settings).set([day.description: Array(hiddenNextPlanIDs)],
+                                              forKey: Self.hiddenNextPlansKey)
     }
 
     func write(_ key: String, perform: @MainActor (HookStore, Date) async throws -> Void) async throws -> Bool {

@@ -38,14 +38,29 @@ extension HookStore {
 
     @discardableResult
     public func createPlan(_ content: PlanContent, at date: Date, operationID: String? = nil) throws -> Plan {
+        try createPlan(content, id: UUID().uuidString, at: date, operationID: operationID)
+    }
+
+    // 作成前の ID を固定して、既存のつながりが新しい計画に戻る場合も検証できるようにする。
+    @discardableResult
+    func createPlan(_ content: PlanContent, id: String, at date: Date, operationID: String? = nil) throws -> Plan {
         try command("createPlan", operationID: operationID, at: date) {
+            try validateLink(from: id, to: content.nextPlanID)
             guard let sort = try db.rows("SELECT coalesce(max(sort), -1) + 1 AS next FROM plan").first?.int("next") else {
                 throw HookStoreError("計画の並び順を決められません")
             }
-            let plan = Plan(id: UUID().uuidString, sort: sort, content: content, createdAt: date)
+            let plan = Plan(id: id, sort: sort, content: content, createdAt: date)
             try db.insert(plan)
             try appendRevision(for: plan)
             return plan
+        }
+    }
+
+    private func validateLink(from id: String, to nextPlanID: String?) throws {
+        guard let nextPlanID else { return }
+        let chain = try PlanChain(plans: plans())
+        if chain.wouldCreateCycle(from: id, to: nextPlanID) {
+            throw HookStoreError("この組み合わせは元の計画に戻る")
         }
     }
 
@@ -74,6 +89,7 @@ extension HookStore {
                 throw HookStoreError("計画が更新されています。読み直してください")
             }
             guard plan.kind == content.kind else { throw HookStoreError("計画の種類は変更できません") }
+            try validateLink(from: id, to: content.nextPlanID)
             plan.content = content
             try revise(&plan, at: date)
             return plan

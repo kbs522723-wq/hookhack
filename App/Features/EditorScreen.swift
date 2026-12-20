@@ -91,6 +91,7 @@ struct EditorScreen: View {
             HookField(title: "きっかけ", text: value.cue.text, prompt: "夕食の食器を下げたら", id: "editor.cue")
                 .focused($focused).submitLabel(.next)
                 .onSubmit { if value.wrappedValue.cue.text.nonempty != nil { move(.action) } }
+            nextPlanMenu(value.nextPlanID)
             next(disabled: value.wrappedValue.cue.text.nonempty == nil, to: .action)
         case .action:
             HookField(title: "最初の一動作", text: value.firstAction, prompt: "しおりのページを開く", id: "editor.action")
@@ -115,6 +116,30 @@ struct EditorScreen: View {
                 Button("保存して試す") { save(rehearse: true) }.buttonStyle(HookButton())
                     .disabled(saving).accessibilityIdentifier("editor.saveAndRehearse")
             }
+        }
+    }
+
+    private var nextPlanChoices: [Plan] {
+        guard let data = model.data else { return [] }
+        guard let plan else { return data.plans }
+        return data.plans.filter { !data.planChain.wouldCreateCycle(from: plan.id, to: $0.id) }
+    }
+
+    private func nextPlanMenu(_ selection: Binding<String?>) -> some View {
+        let choices = nextPlanChoices
+        // 読み込んだ輪の先も、選び直すまでは現在の値を表示する。
+        let selected = selection.wrappedValue.flatMap { model.data?.plan($0) }
+        return LabeledContent("続ける計画") {
+            Menu(selected?.content.title ?? "なし") {
+                Button("なし") { selection.wrappedValue = nil }
+                    .accessibilityIdentifier("editor.nextPlan.none")
+                ForEach(choices, id: \.id) { choice in
+                    Button(choice.content.title) { selection.wrappedValue = choice.id }
+                        .accessibilityIdentifier("editor.nextPlan.\(choice.id)")
+                }
+            }
+            .frame(minHeight: Space.hit)
+            .accessibilityIdentifier("editor.nextPlan")
         }
     }
 
@@ -165,6 +190,7 @@ struct EditorScreen: View {
     private func save(rehearse: Bool = false) {
         guard !saving else { return }
         var content = draft
+        if let id = content.nextPlanID, model.data?.plan(id) == nil { content.nextPlanID = nil }
         content.cue.text = content.cue.text.trimmed
         content.firstAction = content.firstAction.trimmed
         guard !content.cue.text.isEmpty, !content.firstAction.isEmpty else { return }
