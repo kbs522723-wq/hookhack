@@ -66,11 +66,20 @@ struct RecordWrite {
 }
 
 extension RecordWrite {
-    init(candidate: Opportunity, result: Outcome) throws {
-        let amount = candidate.amount.map { String($0) } ?? ""
+    static func start(in model: AppModel, plan: Plan, usedMini: Bool, usedFallback: Bool = false,
+                      replacing original: Opportunity? = nil) async throws -> Bool {
+        try await model.write("start.\(plan.id)") { db, now in
+            try await db.confirmStart(planID: plan.id, at: now, usedMini: usedMini,
+                                      usedFallback: usedFallback, replacing: original, operationID: UUID().uuidString)
+        }
+    }
+
+    init(candidate: Opportunity?, result: Outcome) throws {
+        let amount = candidate?.amount.map { String($0) } ?? ""
         self.init(result: result, quantity: try Self.parseAmount(amount),
-                  mini: candidate.usedMini, fallback: candidate.usedFallback, prompted: candidate.prompted,
-                  automatic: candidate.automatic, oldBehavior: candidate.oldBehavior,
-                  substitute: candidate.substitute, note: candidate.note ?? "")
+                  mini: candidate?.usedMini ?? false, fallback: candidate?.usedFallback ?? false,
+                  prompted: candidate?.prompted ?? false, automatic: candidate?.automatic,
+                  oldBehavior: candidate?.oldBehavior ?? .unknown, substitute: candidate?.substitute ?? .unknown,
+                  note: candidate?.note ?? "")
     }
 }

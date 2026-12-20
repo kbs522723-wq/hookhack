@@ -3,6 +3,11 @@ import HookHackCore
 import HookHackStore
 
 struct RecordScreen: View {
+    struct StartPreset {
+        let usedMini: Bool
+        let onSaved: () -> Void
+    }
+
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var selected: String
@@ -10,13 +15,16 @@ struct RecordScreen: View {
     let canChoose: Bool
     let fromHistory: Bool
     let completedRunID: String?
+    let start: StartPreset?
 
-    init(planID: String, record: Opportunity?, canChoose: Bool, fromHistory: Bool = false, completedRunID: String? = nil) {
+    init(planID: String, record: Opportunity?, canChoose: Bool, fromHistory: Bool = false,
+         completedRunID: String? = nil, start: StartPreset? = nil) {
         _selected = State(initialValue: planID)
         self.record = record
         self.canChoose = canChoose
         self.fromHistory = fromHistory
         self.completedRunID = completedRunID
+        self.start = start
     }
 
     var body: some View {
@@ -82,7 +90,7 @@ struct RecordScreen: View {
                 .accessibilityIdentifier("record.plan")
             }
             RecordForm(plan: plan, version: version, existing: existing, fromHistory: fromHistory,
-                       completedRunID: completedRunID, scratchNotes: scratchNotes)
+                       completedRunID: completedRunID, scratchNotes: scratchNotes, start: start)
                 .id(plan.id)
         }
     }
@@ -95,6 +103,7 @@ private struct RecordForm: View {
     let fromHistory: Bool
     let completedRunID: String?
     let scratchNotes: [ScratchNote]
+    let onSaved: (() -> Void)?
     @State private var handoff = ""
     @State private var version: PlanContent
     @State private var revision: Int
@@ -112,17 +121,18 @@ private struct RecordForm: View {
     @State private var error: String?
 
     init(plan: Plan, version: PlanContent, existing: Opportunity?, fromHistory: Bool, completedRunID: String?,
-         scratchNotes: [ScratchNote]) {
+         scratchNotes: [ScratchNote], start: RecordScreen.StartPreset?) {
         self.plan = plan
         self.fromHistory = fromHistory
         self.completedRunID = completedRunID
         self.scratchNotes = scratchNotes
+        self.onSaved = start?.onSaved
         _version = State(initialValue: version)
         _revision = State(initialValue: existing?.revision ?? plan.revision)
         _original = State(initialValue: existing)
-        _result = State(initialValue: existing?.outcome ?? .unknown)
+        _result = State(initialValue: start == nil ? (existing?.outcome ?? .unknown) : .started)
         _amount = State(initialValue: existing?.amount.map { String($0) } ?? "")
-        _mini = State(initialValue: existing?.usedMini ?? false)
+        _mini = State(initialValue: start?.usedMini ?? existing?.usedMini ?? false)
         _fallback = State(initialValue: existing?.usedFallback ?? false)
         _prompted = State(initialValue: existing?.prompted ?? false)
         _automatic = State(initialValue: existing?.automatic)
@@ -247,7 +257,10 @@ private struct RecordForm: View {
                 let done = try await write.save(in: model, plan: plan, version: version, revision: revision,
                                                 original: original, fromHistory: fromHistory,
                                                 completedRunID: completedRunID, handoff: handoff)
-                if done { dismiss() }
+                if done {
+                    onSaved?()
+                    dismiss()
+                }
             } catch { self.error = error.localizedDescription }
         }
     }

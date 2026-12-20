@@ -56,7 +56,7 @@ struct DetailScreen: View {
                 Text(plan.content.title).font(.title2.weight(.semibold)).skeletonInk()
                 Text(plan.content.sentence).skeletonInk().accessibilityIdentifier("detail.sentence")
                 if plan.status == .paused { Label("休止中", systemImage: "pause").skeletonInk() }
-                if plan.kind == .replace && plan.status == .active {
+                if plan.kind != .ritual && plan.status == .active {
                     Button("1拍おく") { perform(.pause(id)) }.buttonStyle(HookButton())
                         .accessibilityIdentifier("detail.pause")
                 }

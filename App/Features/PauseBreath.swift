@@ -7,6 +7,8 @@ struct PauseBreath: View {
     @State private var start = Date()
     @State private var ended = false
     @State private var skipped = false
+    var skipID = "pause.skip"
+    var onFinish: () -> Void = {}
 
     var body: some View {
         VStack(spacing: Space.tiny) {
@@ -30,12 +32,15 @@ struct PauseBreath: View {
                 }
                 .frame(maxWidth: 200, minHeight: 108)
                 .skeletonInk()
-                Button { skipped = true } label: {
+                Button {
+                    skipped = true
+                    onFinish()
+                } label: {
                     Text("飛ばす").frame(minWidth: Space.hit, minHeight: Space.hit).contentShape(Rectangle())
                 }
                     .font(.subheadline).opacity(ended ? 0 : 1)
                     .accessibilityHidden(ended).allowsHitTesting(!ended)
-                    .skeletonInk().accessibilityIdentifier("pause.skip")
+                    .skeletonInk().accessibilityIdentifier(skipID)
             }
         }
         .task {
@@ -43,6 +48,7 @@ struct PauseBreath: View {
             start = .now
             do { try await Task.sleep(for: .seconds(8)) } catch { return }
             ended = true
+            if !skipped { onFinish() }
         }
     }
 

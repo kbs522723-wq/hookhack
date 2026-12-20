@@ -152,6 +152,32 @@ final class RitualPauseUITests: HookHackUITestCase {
     }
 
     @MainActor
+    func testPauseBeforeReadingRecordsSkipOnToday() {
+        // 見本の読書は19時に記録が付く。午前中はまだ未記録。
+        let app = launch(seed: "sample", now: "2026-12-17T09:41:00+09:00", extra: ["-reduceMotion"])
+        let query = NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "today.detail.", "読書")
+        let card = app.buttons.matching(query).firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 30))
+        let id = String(card.identifier.dropFirst("today.detail.".count))
+        waitForLabel("未記録", on: element("today.result.\(id)", in: app))
+        scrollTo("today.pause.\(id)", inside: "today.scroll", in: app).tap()
+
+        _ = element("pause.countdown", in: app)
+        XCTAssertFalse(app.buttons["pause.start"].exists)
+        waitForLabel("しおりのページを開く", on: element("pause.action", in: app))
+        waitForLabel("始める", on: element("pause.start", in: app))
+        XCTAssertFalse(app.buttons["pause.mini"].exists)
+        XCTAssertFalse(app.buttons["pause.relief.不安"].exists)
+        let skip = scrollTo("pause.skip", inside: "pause.scroll", in: app)
+        waitForLabel("見送る", on: skip)
+        skip.tap()
+
+        XCTAssertTrue(skip.waitForNonExistence(timeout: 10))
+        waitForLabel("見送った", on: element("today.result.\(id)", in: app))
+        XCTAssertFalse(app.buttons["today.pause.\(id)"].exists)
+    }
+
+    @MainActor
     func testPauseRecordsSubstituteOnToday() {
         let app = launch(seed: "sample")
         let card = replacementCard(in: app)

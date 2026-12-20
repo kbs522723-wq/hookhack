@@ -244,6 +244,12 @@ struct TodayScreen: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("today.fallback.\(plan.id)")
             }
+            if plan.kind == .build, plan.status == .active, last == nil {
+                Button("1拍おく") { perform(.pause(plan.id)) }
+                    .buttonStyle(HookButton())
+                    .disabled(pendingStarts.contains(plan.id))
+                    .accessibilityIdentifier("today.pause.\(plan.id)")
+            }
             if let last, !started {
                 Button("記録を直す") { sheet(.record(plan.id, last, false)) }
                     .buttonStyle(HookButton()).accessibilityIdentifier("today.edit.\(plan.id)")
@@ -288,10 +294,8 @@ struct TodayScreen: View {
         Task {
             defer { pendingStarts.remove(plan.id) }
             do {
-                let done = try await model.write("start.\(plan.id)") { db, now in
-                    try await db.confirmStart(planID: plan.id, at: now, usedMini: usedMini,
-                                              usedFallback: usedFallback, operationID: UUID().uuidString)
-                }
+                let done = try await RecordWrite.start(in: model, plan: plan, usedMini: usedMini,
+                                                       usedFallback: usedFallback)
                 if done { feedback += 1 }
             } catch { self.error = error.localizedDescription }
         }
