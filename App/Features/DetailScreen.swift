@@ -6,6 +6,8 @@ struct DetailScreen: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorSchemeContrast) private var contrast
     @State private var metrics: WeeklyMetrics?
+    @State private var actualTimes: [String: StepActualTime] = [:]
+    @State private var adopting = false
     @State private var failure: String?
     @State private var error: String?
     @State private var deleting = false
@@ -31,9 +33,11 @@ struct DetailScreen: View {
             guard let plan, let day = model.data?.day, let db = model.store else { return }
             do {
                 let value = try await db.weekMetrics(for: plan, day: day)
+                let times = try await db.stepActualTimes(for: plan)
                 try Task.checkCancellation()
                 model.previousMetrics[id] = value
                 metrics = value
+                actualTimes = times
                 failure = nil
             } catch {
                 if !Task.isCancelled { failure = error.localizedDescription }
@@ -79,8 +83,8 @@ struct DetailScreen: View {
             if plan.kind == .ritual {
                 PaperCard {
                     Text("手順").font(.headline)
-                    ForEach(plan.content.steps, id: \.id) { step in
-                        Text(step.essential ? "\(step.title)（短縮版にも残す）" : step.title).skeletonInk()
+                    ForEach(plan.content.steps.indices, id: \.self) { index in
+                        stepRow(in: plan, at: index)
                     }
                 }
             }
@@ -109,6 +113,50 @@ struct DetailScreen: View {
             NavigationStack {
                 RehearsalView(content: plan.content) { rehearsing = false }
             }
+        }
+    }
+
+    private func stepRow(in plan: Plan, at index: Int) -> some View {
+        let step = plan.content.steps[index]
+        let planned = step.seconds.map { max(0, $0) }
+        let actual = actualTimes[step.id]
+        return VStack(alignment: .leading, spacing: Space.tiny) {
+            Text(step.essential ? "\(step.title)（短縮版にも残す）" : step.title).skeletonInk()
+            if let label = timeLabel(planned: planned, actual: actual) {
+                Text(verbatim: label)
+                    .font(.subheadline).foregroundStyle(Ink.sub(contrast)).skeletonInk()
+                    .accessibilityIdentifier("detail.stepTime.\(step.id)")
+            }
+            if let planned, let actual, abs(planned - actual.seconds) >= 10 {
+                Button("予定を\(StepTimeLabel.string(actual.seconds))にする") {
+                    adopt(actual.seconds, at: index, in: plan)
+                }
+                .buttonStyle(HookButton()).disabled(adopting)
+                .accessibilityIdentifier("detail.adoptActual.\(step.id)")
+            }
+        }
+    }
+
+    private func timeLabel(planned: Int?, actual: StepActualTime?) -> String? {
+        let plan = planned.map { "予定 \(StepTimeLabel.string($0))" }
+        guard let actual else { return plan }
+        let result = "実際 \(StepTimeLabel.string(actual.seconds))"
+        guard let plan else { return result }
+        return "\(plan)・\(result)（直近\(actual.sampleCount)回の中央値）"
+    }
+
+    private func adopt(_ seconds: Int, at index: Int, in plan: Plan) {
+        guard !adopting else { return }
+        adopting = true
+        var content = plan.content
+        content.steps[index].seconds = seconds
+        Task {
+            defer { adopting = false }
+            do {
+                _ = try await model.write("editor.\(plan.id)") { db, date in
+                    try await db.editPlan(id: plan.id, content: content, expectedRevision: plan.revision, at: date)
+                }
+            } catch { self.error = error.localizedDescription }
         }
     }
 

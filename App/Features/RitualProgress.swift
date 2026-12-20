@@ -46,12 +46,8 @@ extension HookStore {
     }
 }
 
-nonisolated struct StepClock {
-    let run: RitualRun
-    let stored: TimeInterval?
-
-    func elapsed(at now: Date) -> TimeInterval {
-        let carried = stored ?? max(0, run.updatedAt.timeIntervalSince(run.results.last?.recordedAt ?? run.startedAt))
-        return carried + (run.state == .running ? max(0, now.timeIntervalSince(run.updatedAt)) : 0)
+nonisolated enum StepTimeLabel {
+    static func string(_ seconds: Int) -> String {
+        String(format: "%ld:%02ld", seconds / 60, seconds % 60)
     }
 }

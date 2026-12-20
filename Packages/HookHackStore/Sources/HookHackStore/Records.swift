@@ -141,14 +141,15 @@ extension RitualRun: SQLRecord {
     static let table = "ritual_run"
 
     init(row: SQLRow) throws {
+        let stored = try row.json("results", as: StoredStepResults.self)
         try self.init(
             id: row.string("id"), planID: row.string("plan_id"), revision: row.int("revision"),
             opportunityID: row.string("opportunity_id"), state: row.enumeration("state"),
-            steps: row.json("steps"), results: row.json("results", as: StoredStepResults.self).steps,
+            steps: row.json("steps"), results: stored.steps,
             currentIndex: row.int("current_index"),
             shortened: row.bool("shortened"), handoffNote: row.optional("handoff_note", row.string),
             startedAt: row.date("started_at"), updatedAt: row.date("updated_at"),
-            endedAt: row.optional("ended_at", row.date)
+            endedAt: row.optional("ended_at", row.date), stepElapsedAtUpdate: stored.elapsed
         )
     }
 
@@ -157,7 +158,8 @@ extension RitualRun: SQLRecord {
             [
                 ("id", .text(id)), ("plan_id", .text(planID)), ("revision", .int(revision)),
                 ("opportunity_id", .text(opportunityID)), ("state", .text(state.rawValue)),
-                ("steps", try .json(steps)), ("results", try .json(results)),
+                ("steps", try .json(steps)),
+                ("results", try .json(StoredStepResults(steps: results, elapsed: stepElapsedAtUpdate))),
                 ("current_index", .int(currentIndex)), ("shortened", .bool(shortened)),
                 ("handoff_note", .string(handoffNote)), ("started_at", .date(startedAt)),
                 ("updated_at", .date(updatedAt)), ("ended_at", .date(endedAt))

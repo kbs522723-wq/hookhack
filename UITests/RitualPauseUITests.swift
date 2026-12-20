@@ -79,7 +79,7 @@ final class RitualPauseUITests: HookHackUITestCase {
     }
 
     @MainActor
-    func testRitualTimerKeepsElapsedTimeAndWaitsAtZero() {
+    func testRitualTimerExcludesPausesAndShowsOverrun() {
         let app = launch(seed: "sample", extra: ["-seedSession", UUID().uuidString])
         tap("dock.toggle", in: app)
         tap("dock.ritual", in: app)
@@ -102,12 +102,30 @@ final class RitualPauseUITests: HookHackUITestCase {
         _ = element("ritual.pause", in: app)
         reopen(at: "09:45:01")
         _ = element("ritual.timeUp", in: app)
+        waitForLabel("予定を1秒過ぎた", on: element("ritual.timer", in: app))
         waitForLabel("歯を磨く", on: element("ritual.step", in: app))
         tap("ritual.more", in: app)
         tap("ritual.end", in: app)
         tap("ritual.confirmEnd", in: app)
         _ = element("today.date", in: app)
         XCTAssertFalse(app.buttons["today.ritualAccessory"].exists)
+    }
+
+    @MainActor
+    func testRitualDetailShowsMedianAndAdoptsItAsThePlan() {
+        let app = launch(seed: "sample")
+        tap("tab.plans", in: app)
+        let query = NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "plans.detail.", "寝る準備")
+        let card = app.buttons.matching(query).firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 30))
+        card.tap()
+        let time = scrollTo("detail.stepTime.teeth", inside: "detail.scroll", in: app)
+        waitForLabel("予定 2:00・実際 2:40（直近5回の中央値）", on: time)
+        let adopt = scrollTo("detail.adoptActual.teeth", inside: "detail.scroll", in: app)
+        waitForLabel("予定を2:40にする", on: adopt)
+        adopt.tap()
+        waitForLabel("予定 2:40・実際 2:40（直近5回の中央値）", on: time)
+        XCTAssertFalse(adopt.exists)
     }
 
     @MainActor

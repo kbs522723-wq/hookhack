@@ -11,7 +11,6 @@ nonisolated struct StoreSnapshot: Sendable {
     let candidates: [Opportunity]
     let recordVersions: [String: PlanContent]
     let ongoingRuns: [RitualRun]
-    let elapsedByRun: [String: TimeInterval]
 
     func plan(_ id: String) -> Plan? { plans.first { $0.id == id } }
 
@@ -38,13 +37,9 @@ extension HookStore {
         for item in daily.opportunities + candidates where currentRevisions[item.planID] != item.revision && versions[item.id] == nil {
             versions[item.id] = try planRevision(planID: item.planID, revision: item.revision)?.version.content
         }
-        var elapsed: [String: TimeInterval] = [:]
-        for run in daily.ongoingRuns where run.currentStep?.seconds != nil {
-            elapsed[run.id] = try elapsedAtUpdate(for: run.id)
-        }
         return StoreSnapshot(day: daily.day, plans: all, today: visible, records: daily.opportunities,
                              previous: previous, candidates: candidates, recordVersions: versions,
-                             ongoingRuns: daily.ongoingRuns, elapsedByRun: elapsed)
+                             ongoingRuns: daily.ongoingRuns)
     }
 
     private func pendingSignals(plans: [Plan], today: [Opportunity]) throws -> [Opportunity] {
@@ -70,6 +65,11 @@ extension HookStore {
         return try metrics(for: plan, in: week, records: recordsWithUnits(rows, plan: plan))
     }
 
+    func stepActualTimes(for plan: Plan) throws -> [String: StepActualTime] {
+        guard plan.kind == .ritual else { return [:] }
+        return StepActualTime.medians(for: plan.content.steps, results: try stepResults(planID: plan.id))
+    }
+
     func seedSample(at date: Date, calendar: Calendar) throws {
         guard let sample = SampleData.make(reference: date, calendar: calendar) else {
             throw CocoaError(.coderInvalidValue)
@@ -89,6 +89,14 @@ extension HookStore {
                                    substitute: row.substitute, reliefTag: row.reliefTag, automatic: row.automatic,
                                    note: row.note, createdAt: row.createdAt, updatedAt: row.updatedAt)
             try saveOpportunity(copy, replacing: nil, at: row.updatedAt)
+            if let times = sample.ritualStepSecondsByOpportunity[row.id], let start = row.startedAt {
+                let run = try startRitual(planID: id, opportunityID: row.id, at: start,
+                                          operationID: "sample-ritual-\(row.id)")
+                let finished = times.reduce(run) { current, seconds in
+                    current.completingStep(at: current.updatedAt + seconds)
+                }
+                try saveRitualRun(finished, replacing: run)
+            }
         }
     }
 }

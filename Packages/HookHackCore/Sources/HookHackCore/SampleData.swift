@@ -3,6 +3,7 @@ import Foundation
 public struct SampleData: Equatable, Sendable {
     public let plans: [Plan]
     public let opportunities: [Opportunity]
+    public let ritualStepSecondsByOpportunity: [String: [TimeInterval]]
 
     public static func make(reference: Date, calendar: Calendar) -> Self? {
         let today = calendar.startOfDay(for: reference)
@@ -76,6 +77,14 @@ public struct SampleData: Equatable, Sendable {
                 records.append(record)
             }
         }
-        return Self(plans: plans, opportunities: records)
+        // 当日の途中で未来の完了時刻を作らないよう、前日までの開始記録を使う。
+        let recent = records.filter {
+            $0.planID == bedtime.id && $0.outcome == .started && $0.occurredAt < today
+        }.suffix(5)
+        var times: [String: [TimeInterval]] = [:]
+        for (row, brushing) in zip(recent, [150.0, 165.0, 160.0, 155.0, 170.0]) {
+            times[row.id] = [15, 40, brushing]
+        }
+        return Self(plans: plans, opportunities: records, ritualStepSecondsByOpportunity: times)
     }
 }

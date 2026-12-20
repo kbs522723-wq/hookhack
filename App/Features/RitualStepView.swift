@@ -33,8 +33,7 @@ struct RitualStepView: View {
                                 .skeletonInk().accessibilityIdentifier("ritual.step")
                                 .id(run.currentIndex).transition(stepTransition)
                             if let seconds = step.seconds {
-                                RitualCountdown(clock: StepClock(run: run, stored: model.data?.elapsedByRun[run.id]),
-                                                seconds: seconds, fixedDate: model.settings.fixedDate)
+                                RitualCountdown(run: run, seconds: seconds, fixedDate: model.settings.fixedDate)
                             }
                         } else if run.state == .finished {
                             Label("手順を終えました", systemImage: "checkmark").font(.title2.weight(.semibold))
@@ -94,20 +93,24 @@ struct RitualStepView: View {
 private struct RitualCountdown: View {
     @Environment(\.hookReduceMotion) private var reduced
     @Environment(\.redactionReasons) private var redaction
-    let clock: StepClock
+    let run: RitualRun
     let seconds: Int
     let fixedDate: Date?
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { tick in
             let duration = max(0, seconds)
-            let elapsed = clock.elapsed(at: fixedDate ?? tick.date)
-            let remaining = elapsed < Double(duration) ? duration - Int(elapsed) : 0
+            let elapsed = run.stepElapsed(at: fixedDate ?? tick.date)
+            let wholeSeconds = Int(exactly: elapsed.rounded(.down)) ?? Int.max
+            let remaining = max(0, duration - wholeSeconds)
+            let overrun = max(0, wholeSeconds - duration)
+            let time = overrun > 0 ? "+" + StepTimeLabel.string(overrun) : StepTimeLabel.string(remaining)
+            let spoken = overrun > 0 ? "予定を\(overrun)秒過ぎた" : "残り\(remaining)秒"
             VStack(spacing: Space.small) {
-                Text(verbatim: String(format: "%ld:%02ld", remaining / 60, remaining % 60))
+                Text(verbatim: time)
                     .font(.title2).monospacedDigit()
-                    .contentTransition(reduced ? .identity : .numericText(countsDown: true))
-                    .animation(reduced ? nil : Motion.quick, value: remaining)
-                    .accessibilityLabel("残り\(remaining)秒").accessibilityIdentifier("ritual.timer")
+                    .contentTransition(reduced ? .identity : .numericText(countsDown: overrun == 0))
+                    .animation(reduced ? nil : Motion.quick, value: time)
+                    .accessibilityLabel(Text(verbatim: spoken)).accessibilityIdentifier("ritual.timer")
                 if remaining == 0 {
                     Label("時間になりました", systemImage: "bell").font(.subheadline)
                         .accessibilityIdentifier("ritual.timeUp")
@@ -115,7 +118,7 @@ private struct RitualCountdown: View {
             }
             .skeletonInk()
             .sensoryFeedback(.impact(weight: .light), trigger: remaining == 0) { _, expired in
-                expired && redaction.isEmpty && clock.run.state == .running
+                expired && redaction.isEmpty && run.state == .running
             }
         }
     }

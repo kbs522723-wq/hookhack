@@ -38,16 +38,14 @@ extension HookStore {
                 throw HookStoreError("儀式の開始時の手順や記録済みの進行は変更できません")
             }
             try run.validateProgress()
-            var elapsed: TimeInterval = 0
-            if run.currentStep?.seconds != nil, run.currentIndex == stored.currentIndex {
-                let fallback = max(0, stored.updatedAt.timeIntervalSince(stored.results.last?.recordedAt ?? stored.startedAt))
-                elapsed = try elapsedAtUpdate(for: stored.id) ?? fallback
-                if stored.state == .running { elapsed += max(0, run.updatedAt.timeIntervalSince(stored.updatedAt)) }
-            }
             try db.update(run, id: run.id)
-            if run.currentStep?.seconds != nil { try writeElapsed(elapsed, for: run) }
             return run
         }
+    }
+
+    public func stepResults(planID: String) throws -> [StepResult] {
+        try db.rows("SELECT results FROM ritual_run WHERE plan_id = ? ORDER BY rowid DESC", [.text(planID)])
+            .flatMap { try $0.json("results", as: StoredStepResults.self).steps }
     }
 
     public func previousHandoff(for planID: String, before date: Date) throws -> String? {
@@ -88,6 +86,9 @@ extension HookStore {
 extension RitualRun {
     func validateProgress() throws {
         guard !steps.isEmpty, (0...steps.count).contains(currentIndex) else { throw HookStoreError("儀式の手順位置が不正です") }
+        if let elapsed = stepElapsedAtUpdate {
+            guard currentStep != nil, elapsed.isFinite, elapsed >= 0 else { throw HookStoreError("経過時間が不正です") }
+        }
         let terminal = state == .finished || state == .abandoned
         guard terminal == (endedAt != nil), (state == .finished) == (currentIndex == steps.count) else {
             throw HookStoreError("儀式の終了状態が手順位置と一致しません")

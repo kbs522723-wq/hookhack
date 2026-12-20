@@ -43,9 +43,10 @@ private struct StoreArchive: Codable {
         signals = try db.records(Signal.self, "ORDER BY id")
         opportunities = try db.records(Opportunity.self, "ORDER BY id")
         runs = try db.records(RitualRun.self, "ORDER BY id")
+        // 旧版も予定のある手順の時計を復元できるよう、従来の欄にも残す。
         var clocks: [String: TimeInterval] = [:]
-        for row in try db.rows("SELECT id, results FROM ritual_run WHERE state IN ('running','paused')") {
-            clocks[try row.string("id")] = try row.json("results", as: StoredStepResults.self).elapsed
+        for run in runs where run.currentStep?.seconds != nil {
+            clocks[run.id] = run.stepElapsedAtUpdate
         }
         elapsedByRun = clocks.isEmpty ? nil : clocks
         reflections = try db.records(Reflection.self, "ORDER BY id")
@@ -82,6 +83,9 @@ private struct StoreArchive: Codable {
             }
             let content = versions[run.revision - 1].version.content
             guard content.kind == .ritual, content.steps == run.steps else { throw HookStoreError("儀式の手順の写しが違います") }
+            if let elapsed = run.stepElapsedAtUpdate, let legacy = archive.elapsedByRun?[run.id], elapsed != legacy {
+                throw HookStoreError("経過時間が不正です")
+            }
             try run.validateProgress()
         }
         for reflection in archive.reflections {
@@ -111,7 +115,7 @@ private struct StoreArchive: Codable {
         for item in signals { try db.insert(item) }
         for item in runs {
             try db.insert(item)
-            if let elapsed = elapsedByRun?[item.id] {
+            if item.stepElapsedAtUpdate == nil, let elapsed = elapsedByRun?[item.id] {
                 try db.execute("UPDATE ritual_run SET results = ? WHERE id = ?",
                                [try .json(StoredStepResults(steps: item.results, elapsed: elapsed)), .text(item.id)])
             }

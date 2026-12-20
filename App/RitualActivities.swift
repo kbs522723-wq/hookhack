@@ -37,7 +37,7 @@ final class RitualActivities {
             for run in snapshot.ongoingRuns {
                 guard let plan = snapshot.plan(run.planID), let step = run.currentStep else { continue }
                 let remaining = run.steps.dropFirst(run.currentIndex).filter { !run.shortened || $0.essential }.count
-                let carried = StepClock(run: run, stored: snapshot.elapsedByRun[run.id]).elapsed(at: run.updatedAt)
+                let carried = run.stepElapsed(at: run.updatedAt)
                 let seconds = step.seconds.map { max(0, Double($0) - carried) }
                 let pausedSeconds = step.seconds.map { carried < Double($0) ? $0 - Int(carried) : 0 }
                 let state = RitualAttributes.ContentState(step: step.title, index: run.results.count + 1,

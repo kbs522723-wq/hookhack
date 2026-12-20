@@ -23,7 +23,7 @@ import HookHackCore
     #expect(start.revision == 1)
     let skipped = start.skippingStep(at: t1)
     #expect(skipped.currentStep?.id == "b")
-    #expect(skipped.results == [StepResult(stepID: "a", disposition: .skipped, recordedAt: t1)])
+    #expect(skipped.results == [StepResult(stepID: "a", disposition: .skipped, recordedAt: t1, activeSeconds: 1)])
     let paused = skipped.pausing(at: t1)
     #expect(paused.state == .paused)
     #expect(paused.completingStep(at: t2) == paused)
@@ -66,4 +66,70 @@ import HookHackCore
     #expect(partial.shortening(at: time).state == .finished)
     #expect(partial.skippingStep(at: time).state == .finished)
     #expect(start.shortening(at: time).currentStep?.id == "a")
+}
+
+@Test func stepResultReadsLegacyJSONAndRejectsInvalidSeconds() throws {
+    let decoder = JSONDecoder()
+    let old = Data(#"{"stepID":"a","disposition":"completed","recordedAt":0}"#.utf8)
+    let legacy = try decoder.decode(StepResult.self, from: old)
+    #expect(legacy.activeSeconds == nil)
+    let invalid = Data(#"{"stepID":"a","disposition":"completed","recordedAt":0,"activeSeconds":"Infinity"}"#.utf8)
+    let recovered = try decoder.decode(StepResult.self, from: invalid)
+    #expect(recovered == legacy)
+    decoder.nonConformingFloatDecodingStrategy = .convertFromString(
+        positiveInfinity: "Infinity", negativeInfinity: "-Infinity", nan: "NaN"
+    )
+    for value in ["-1", #""Infinity""#, #""-Infinity""#, #""NaN""#] {
+        let json = #"{"stepID":"a","disposition":"completed","recordedAt":0,"activeSeconds":\#(value)}"#
+        let result = try decoder.decode(StepResult.self, from: Data(json.utf8))
+        #expect(result.activeSeconds == nil)
+    }
+    for seconds in [-1.0, Double.infinity, -Double.infinity, Double.nan] {
+        let result = StepResult(stepID: "a", disposition: .completed, recordedAt: legacy.recordedAt, activeSeconds: seconds)
+        #expect(result.activeSeconds == nil)
+    }
+}
+
+@Test func stepMediansUseOnlyTheNewestFiveTimedCompletionsPerCurrentStep() {
+    let t = Date(timeIntervalSinceReferenceDate: 0)
+    func result(_ id: String, _ time: TimeInterval, _ seconds: Double?,
+                _ disposition: StepResult.Disposition = .completed) -> StepResult {
+        StepResult(stepID: id, disposition: disposition, recordedAt: t + time, activeSeconds: seconds)
+    }
+    let steps = ["odd", "even", "few", "many", "empty"].map { RitualStep(id: $0, title: $0) }
+    let results = [
+        result("odd", 1, 0), result("odd", 2, 20), result("odd", 3, 10.5),
+        result("even", 1, 99), result("even", 2, 20), result("even", 3, 21), result("even", 4, 1),
+        result("few", 1, 1), result("few", 2, 2), result("few", 3, nil), result("few", 4, 3, .skipped),
+        result("many", 7, 90), result("many", 2, 2), result("many", 3, 70), result("many", 6, 30),
+        result("many", 5, 50), result("many", 1, 1), result("many", 4, 10),
+        result("many", 8, nil), result("many", 9, 1, .skipped),
+        result("removed", 1, 1), result("removed", 2, 2), result("removed", 3, 3)
+    ]
+    let actual = StepActualTime.medians(for: steps, results: results)
+    #expect(actual["odd"]?.seconds == 11)
+    #expect(actual["odd"]?.sampleCount == 3)
+    #expect(actual["even"]?.seconds == 21)
+    #expect(actual["even"]?.sampleCount == 4)
+    #expect(actual["many"]?.seconds == 50)
+    #expect(actual["many"]?.sampleCount == 5)
+    #expect(actual["few"] == nil)
+    #expect(actual["empty"] == nil)
+    #expect(actual["removed"] == nil)
+}
+
+@Test func shorteningKeepsTimeOnlyWhenTheCurrentStepRemains() throws {
+    let f = try CoreFixture()
+    let plan = f.plan(.ritual, steps: [
+        RitualStep(id: "a", title: "必須", essential: true), RitualStep(id: "b", title: "任意"),
+        RitualStep(id: "c", title: "必須", essential: true)
+    ])
+    let t = f.monday
+    let run = try #require(RitualRun.start(id: "run", plan: plan, opportunityID: "op", at: t))
+    let same = run.shortening(at: t + 5).completingStep(at: t + 8)
+    #expect(same.results.first?.activeSeconds == 8)
+    let next = run.completingStep(at: t + 2).pausing(at: t + 5).shortening(at: t + 10)
+    let finished = next.resuming(at: t + 30).completingStep(at: t + 34)
+    #expect(finished.results.map(\.stepID) == ["a", "c"])
+    #expect(finished.results.last?.activeSeconds == 4)
 }
