@@ -17,19 +17,26 @@ struct ControlSignalIntent: AppIntent {
 }
 
 nonisolated enum HookControlDestination: String, AppEnum {
-    case pause, scratch
+    case pause
     static let typeDisplayRepresentation = TypeDisplayRepresentation(name: "画面")
-    static let caseDisplayRepresentations: [Self: DisplayRepresentation] = [.pause: "1拍おく", .scratch: "脱線メモ"]
+    static let caseDisplayRepresentations: [Self: DisplayRepresentation] = [.pause: "1拍おく"]
+}
+
+// OpenIntent の target の型は操作ごとに別にする。同じ型を2つの操作で使うと、ビルドの AppIntents の書き出しが止まる。
+nonisolated enum HookScratchDestination: String, AppEnum {
+    case scratch
+    static let typeDisplayRepresentation = TypeDisplayRepresentation(name: "画面")
+    static let caseDisplayRepresentations: [Self: DisplayRepresentation] = [.scratch: "脱線メモ"]
 }
 
 struct ControlScratchIntent: OpenIntent {
     nonisolated static let title: LocalizedStringResource = "脱線メモ"
     nonisolated static let isDiscoverable = false
     nonisolated static let supportedModes: IntentModes = .foreground(.deferred)
-    @Parameter(title: "画面") var target: HookControlDestination
+    @Parameter(title: "画面") var target: HookScratchDestination
 
     nonisolated init() {}
-    init(target: HookControlDestination) { self.target = target }
+    init(target: HookScratchDestination) { self.target = target }
 
     func perform() async throws -> some IntentResult {
         try PendingRoute(.scratch, planID: "").save()
