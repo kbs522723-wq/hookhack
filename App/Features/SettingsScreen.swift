@@ -5,6 +5,7 @@ import HookHackStore
 
 enum HookPreferences {
     static let reminderKey = "defaultReminder"
+    static let breakAlarmKey = "useBreakAlarm"
     static let lockTitleKey = HookEnvironment.lockTitleKey
     private static let seeded: UserDefaults = {
         let name = "HookHack.sample"
@@ -78,6 +79,7 @@ struct SettingsScreen: View {
             ArchiveControls(empty: empty) {
                 reminder = ReminderMode.off.rawValue
                 showTitle = false
+                HookPreferences.defaults(model.settings).removeObject(forKey: HookPreferences.breakAlarmKey)
             }
             let info = Bundle.main.infoDictionary
             LabeledContent("バージョン", value: "\(info?["CFBundleShortVersionString"] as? String ?? "—")（\(info?["CFBundleVersion"] as? String ?? "—")）")

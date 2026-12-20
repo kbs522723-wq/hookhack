@@ -35,6 +35,7 @@ struct RitualStepIntent: LiveActivityIntent {
         // 古い再開ボタンで、その後の別の休憩の知らせを取り消さない。
         if run?.state != .paused && (stepAction == .resume || stepAction == .complete || run?.currentStep == nil) {
             BreakReminder.cancel([RitualBreak.identifier(for: runID)])
+            await BreakReminder.alarms?.cancel(for: runID)
         }
         #if !HOOK_WIDGET_EXTENSION
         // LiveActivityIntent は本体のプロセスで実行される。更新を待つ間に画面で進んだ分も反映する。

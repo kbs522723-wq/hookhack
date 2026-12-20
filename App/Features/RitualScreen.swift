@@ -15,6 +15,7 @@ struct RitualScreen: View {
     @State private var handoff: String?
     @State private var noteDraft: String?
     @State private var breakReminder: BreakReminder = .off
+    @State private var alarmFallback = false
     @State private var failure: String?
     @State private var retry = 0
     @State private var busy = false
@@ -34,14 +35,14 @@ struct RitualScreen: View {
             if let run {
                 RitualStepView(run: run, handoff: handoff,
                                returnNote: Binding(get: { noteDraft ?? run.returnNote ?? "" }, set: { noteDraft = $0 }),
-                               breakReminder: breakReminder, act: { act($0, on: run) },
+                               breakReminder: breakReminder, alarmFallback: alarmFallback, act: { act($0, on: run) },
                                scratch: { sheet = .scratch }, busy: busy || finished || !loaded)
             }
         } placeholder: {
             let plan = model.data?.plan(planID) ?? Fixture.plans.first { $0.kind == .ritual }
             if let run = active ?? plan.flatMap({ RitualRun.start(id: "skeleton", plan: $0, opportunityID: "", at: model.now) }) {
                 RitualStepView(run: run, handoff: nil, returnNote: .constant(""), breakReminder: .off,
-                               act: { _ in }, scratch: {}, busy: false)
+                               alarmFallback: false, act: { _ in }, scratch: {}, busy: false)
             }
         } emptyView: {
             PageColumn { EmptyMessage(title: "実行できる手順がありません").accessibilityIdentifier("ritual.empty") }
@@ -71,9 +72,16 @@ struct RitualScreen: View {
             if new?.state != .paused || old?.currentIndex != new?.currentIndex { noteDraft = nil }
         }
         .task(id: active?.state == .paused && scene == .active) {
-            guard active?.state == .paused else { breakReminder = .off; return }
-            guard scene == .active, let active, model.settings.seed == nil, !busy else { return }
-            let current = await BreakReminder.current(for: active.id, previous: breakReminder)
+            guard active?.state == .paused else { breakReminder = .off; alarmFallback = false; return }
+            guard scene == .active, let active, !busy else { return }
+            let current: BreakReminder
+            if let alarm = await model.breakAlarms.current(for: active.id) {
+                current = .scheduled(alarm)
+            } else if model.settings.seed == nil {
+                current = await BreakReminder.current(for: active.id, previous: breakReminder)
+            } else {
+                current = .off
+            }
             guard !Task.isCancelled, !busy else { return }
             breakReminder = current
         }
@@ -128,12 +136,10 @@ struct RitualScreen: View {
                     // 下書きと再開・途中終了を一度の更新で保存する。比較には編集前の実行を使う。
                     let next = action.applying(to: run.savingReturnNote(note), at: now)
                     end = try await db.advanceRitual(run, to: next)
-                    guard model.settings.seed == nil else { return }
-                    if case let .selectBreak(duration, selection) = action {
-                        breakReminder = .off
-                        breakReminder = try await BreakReminder.select(duration, for: run.id, at: selection, store: db)
+                    if case let .selectBreak(duration, selection, useAlarm) = action {
+                        try await selectBreak(duration, at: selection, useAlarm: useAlarm, run: next, store: db)
                     } else if next.state != .paused && (run.state == .paused || next.endedAt != nil) {
-                        BreakReminder.cancel([RitualBreak.identifier(for: run.id)])
+                        await cancelBreak(for: run.id)
                     }
                 }
                 guard done else { return }
@@ -156,6 +162,42 @@ struct RitualScreen: View {
                 self.error = error.localizedDescription
             }
         }
+    }
+
+    private func cancelBreak(for runID: String) async {
+        breakReminder = .off
+        alarmFallback = false
+        if model.settings.seed == nil { BreakReminder.cancel([RitualBreak.identifier(for: runID)]) }
+        await model.breakAlarms.cancel(for: runID)
+    }
+
+    private func selectBreak(_ duration: RitualBreak?, at selection: Date, useAlarm: Bool,
+                             run: RitualRun, store: HookStore) async throws {
+        guard run.state == .paused, try await store.ritualRun(id: run.id)?.stepProgress == run.stepProgress else { return }
+        guard let duration else { await cancelBreak(for: run.id); return }
+        try await model.breakAlarms.cancelBeforeReplacing(for: run.id)
+        if model.settings.seed == nil { BreakReminder.cancel([RitualBreak.identifier(for: run.id)]) }
+        breakReminder = .off
+        alarmFallback = false
+        if useAlarm {
+            let fire = duration.fireDate(from: selection)
+            let item = RitualBreak.Reservation(minutes: duration, fire: fire, useAlarm: true)
+            guard fire > .now else { return }
+            let result = await model.breakAlarms.schedule(item, for: run.id)
+            guard result != .cancelled else { return }
+            // 許可や予約を待つ間にロック画面から再開し、同じ手順を再び休止することもある。
+            guard try await store.ritualRun(id: run.id)?.stepProgress == run.stepProgress, fire > .now else {
+                if result == .scheduled { await model.breakAlarms.cancel(for: run.id) }
+                return
+            }
+            if result == .scheduled {
+                breakReminder = .scheduled(item)
+                return
+            }
+            alarmFallback = true
+        }
+        guard model.settings.seed == nil else { return }
+        breakReminder = try await BreakReminder.notify(duration, for: run, at: selection, store: store)
     }
 }
 

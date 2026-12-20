@@ -3,6 +3,7 @@ import Foundation
 import HookHackCore
 import HookHackStore
 import OSLog
+import Synchronization
 import UserNotifications
 
 nonisolated enum HookReminder {
@@ -21,9 +22,23 @@ nonisolated enum HookReminder {
     }
 }
 
-// 休憩の予約は通知センターだけに置く。計画の通知の再計算では作り直さない。
+// 本体の起動時にだけ登録する。拡張にはアラームの実装を含めない。
+nonisolated protocol BreakAlarmHandling: Sendable {
+    func cancel(for runID: String) async
+    func reconcile(_ store: HookStore) async
+}
+
+// 休憩の予約は計画の通知の再計算では作り直さない。
 nonisolated enum BreakReminder: Equatable, Sendable {
-    case off, denied, scheduled(RitualBreak, Date)
+    case off, denied, scheduled(RitualBreak.Reservation)
+
+    private static let handler = Mutex<(any BreakAlarmHandling)?>(nil)
+
+    static func install(_ alarms: any BreakAlarmHandling) {
+        handler.withLock { $0 = alarms }
+    }
+
+    static var alarms: (any BreakAlarmHandling)? { handler.withLock { $0 } }
 
     static func pending() async -> [String: BreakReminder] {
         await withCheckedContinuation { continuation in
@@ -33,7 +48,7 @@ nonisolated enum BreakReminder: Equatable, Sendable {
                     let info = request.content.userInfo
                     guard let minutes = info["minutes"] as? Int, let duration = RitualBreak(rawValue: minutes),
                           let fire = info["fire"] as? TimeInterval else { continue }
-                    result[request.identifier] = .scheduled(duration, Date(timeIntervalSince1970: fire))
+                    result[request.identifier] = .scheduled(.init(minutes: duration, fire: Date(timeIntervalSince1970: fire)))
                 }
                 continuation.resume(returning: result)
             }
@@ -66,16 +81,18 @@ nonisolated enum BreakReminder: Equatable, Sendable {
     static func current(for runID: String, previous: Self) async -> Self {
         let requests = await pending()
         let scheduled = requests[RitualBreak.identifier(for: runID)]
+        if scheduled == nil, case let .scheduled(previousItem) = previous, previousItem.useAlarm == true {
+            return .off
+        }
         guard scheduled != nil || previous != .off else { return .off }
         if await HookReminder.authorization() == .denied { return .denied }
         return scheduled ?? .off
     }
 
-    static func select(_ duration: RitualBreak?, for runID: String, at selection: Date,
+    static func notify(_ duration: RitualBreak, for run: RitualRun, at selection: Date,
                        store: HookStore) async throws -> Self {
+        let runID = run.id
         let id = RitualBreak.identifier(for: runID)
-        cancel([id])
-        guard let duration else { return .off }
         let center = UNUserNotificationCenter.current()
         switch await HookReminder.authorization() {
         case .notDetermined:
@@ -84,7 +101,7 @@ nonisolated enum BreakReminder: Equatable, Sendable {
         default: return .denied
         }
         // 許可を待っている間に実行が終わったり、休憩時間が過ぎたりすることがある。
-        guard try await store.ongoingRuns().contains(where: { $0.id == runID && $0.state == .paused }) else { return .off }
+        guard run.state == .paused, try await store.ritualRun(id: runID)?.stepProgress == run.stepProgress else { return .off }
         let fire = duration.fireDate(from: selection)
         let interval = fire.timeIntervalSinceNow
         guard interval > 0 else { return .off }
@@ -97,11 +114,11 @@ nonisolated enum BreakReminder: Equatable, Sendable {
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: interval, repeats: false)
         try await center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
         // 予約のあいだにロック画面などから再開・終了されていたら、いま足した予約を取り消す。
-        guard try await store.ongoingRuns().contains(where: { $0.id == runID && $0.state == .paused }) else {
+        guard try await store.ritualRun(id: runID)?.stepProgress == run.stepProgress else {
             cancel([id])
             return .off
         }
-        return .scheduled(duration, fire)
+        return .scheduled(.init(minutes: duration, fire: fire))
     }
     #endif
 }
@@ -157,6 +174,7 @@ actor ReminderScheduler {
         let paused = Set(daily.ongoingRuns.filter { $0.state == .paused }.map { RitualBreak.identifier(for: $0.id) })
         let kept = status == .denied ? Set<String>() : paused
         BreakReminder.cancel(delivered.union(breaks.keys).subtracting(kept))
+        await BreakReminder.alarms?.reconcile(db)
         let pendingBreaks = kept.intersection(breaks.keys).count
         let byID = Dictionary(uniqueKeysWithValues: daily.activePlans.map { ($0.id, $0) })
         let recorded = recordedPlans(daily)

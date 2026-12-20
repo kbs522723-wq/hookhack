@@ -9,6 +9,7 @@ import WidgetKit
 @MainActor @Observable
 final class AppModel {
     let settings: LaunchSettings
+    let breakAlarms: BreakAlarms
     let activities = RitualActivities()
     private(set) var store: HookStore?
     private(set) var data: StoreSnapshot?
@@ -28,7 +29,11 @@ final class AppModel {
     @ObservationIgnored private(set) var lastFailedRead = 0
     @ObservationIgnored private var writes = Set<String>()
 
-    init(settings: LaunchSettings = LaunchSettings()) { self.settings = settings }
+    init(settings: LaunchSettings = LaunchSettings()) {
+        self.settings = settings
+        breakAlarms = BreakAlarms(settings: settings)
+        BreakReminder.install(breakAlarms)
+    }
     var now: Date { settings.now }
     /// 次に始める読み取りの番号。「このあとに始めた読み取りが済んだか」を見分けるのに使う。
     var nextReadNumber: Int { readNumber + 1 }

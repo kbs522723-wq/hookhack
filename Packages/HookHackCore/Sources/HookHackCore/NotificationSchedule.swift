@@ -1,6 +1,6 @@
 import Foundation
 
-public enum RitualBreak: Int, CaseIterable, Sendable {
+public enum RitualBreak: Int, CaseIterable, Codable, Sendable {
     case five = 5, ten = 10, fifteen = 15
 
     public static let category = "hook.break"

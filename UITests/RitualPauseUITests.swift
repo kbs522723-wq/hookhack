@@ -3,6 +3,39 @@ import XCTest
 
 final class RitualPauseUITests: HookHackUITestCase {
     @MainActor
+    func testBreakAlarmShowsTenMinutesAndRemembersTheChoiceOnNextPause() {
+        let app = launch(seed: "sample", extra: ["-pendingRoute", "ritual", "-fakeAlarms", "authorized"])
+        waitForLabel("明かりを落とす", on: element("ritual.step", in: app))
+        tap("ritual.pause", in: app)
+        let toggle = scrollTo("ritual.break.alarm", inside: "ritual.scroll", in: app)
+        XCTAssertEqual(toggle.value as? String, "0")
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        let ten = scrollTo("ritual.break.10", inside: "ritual.scroll", in: app)
+        let enabled = expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: ten)
+        wait(for: [enabled], timeout: 20)
+        ten.tap()
+        waitForLabel("あと10分でアラームが鳴る", on: element("ritual.break.scheduled", in: app))
+        scrollTo("ritual.break.5", inside: "ritual.scroll", in: app).tap()
+        waitForLabel("あと5分でアラームが鳴る", on: element("ritual.break.scheduled", in: app))
+        scrollTo("ritual.resume", inside: "ritual.scroll", in: app).tap()
+        scrollTo("ritual.pause", inside: "ritual.scroll", in: app).tap()
+        XCTAssertEqual(scrollTo("ritual.break.alarm", inside: "ritual.scroll", in: app).value as? String, "1")
+        XCTAssertFalse(app.staticTexts["ritual.break.scheduled"].exists)
+    }
+
+    @MainActor
+    func testBreakAlarmTurnsOffAndExplainsWhenPermissionIsDenied() {
+        let app = launch(seed: "sample", extra: ["-pendingRoute", "ritual", "-fakeAlarms", "denied"])
+        waitForLabel("明かりを落とす", on: element("ritual.step", in: app))
+        tap("ritual.pause", in: app)
+        let toggle = scrollTo("ritual.break.alarm", inside: "ritual.scroll", in: app)
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        waitForLabel("アラームは許可されていない。iPhoneの設定で変更できる",
+                     on: element("ritual.break.alarmDenied", in: app))
+        XCTAssertEqual(toggle.value as? String, "0")
+    }
+
+    @MainActor
     func testReturnNoteAppearsOnResumeAndClearsOnCompletion() {
         let app = launch(seed: "sample", extra: ["-pendingRoute", "ritual"])
         waitForLabel("明かりを落とす", on: element("ritual.step", in: app))

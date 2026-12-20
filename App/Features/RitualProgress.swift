@@ -5,7 +5,7 @@ import HookHackStore
 nonisolated enum RitualAction: Sendable {
     case complete, skip, pause, resume, shorten, saveNote
     case abandon(String)
-    case selectBreak(RitualBreak?, Date)
+    case selectBreak(RitualBreak?, Date, useAlarm: Bool)
 
     func applying(to run: RitualRun, at now: Date) -> RitualRun {
         switch self {

@@ -11,6 +11,7 @@ struct RitualStepView: View {
     let handoff: String?
     @Binding var returnNote: String
     let breakReminder: BreakReminder
+    let alarmFallback: Bool
     let act: (RitualAction) -> Void
     let scratch: () -> Void
     let busy: Bool
@@ -41,7 +42,8 @@ struct RitualStepView: View {
                                 .submitLabel(.done)
                                 .onSubmit { act(.saveNote) }
                                 .disabled(busy)
-                            BreakChoices(reminder: breakReminder, act: act)
+                            BreakChoices(reminder: breakReminder, alarmFallback: alarmFallback, act: act)
+                                .defaultAppStorage(HookPreferences.defaults(model.settings))
                                 .disabled(busy)
                         }
                     }
@@ -111,13 +113,33 @@ struct RitualStepView: View {
 }
 
 private struct BreakChoices: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.scenePhase) private var scene
+    @Environment(\.colorSchemeContrast) private var contrast
+    @AppStorage(HookPreferences.breakAlarmKey) private var useAlarm = false
+    @State private var requesting = false
+    @State private var alarmDenied = false
     let reminder: BreakReminder
+    let alarmFallback: Bool
     let act: (RitualAction) -> Void
 
     var body: some View {
         VStack(spacing: Space.small) {
             Text("休憩の知らせ").font(.headline).skeletonInk()
-            if case let .scheduled(duration, fire) = reminder {
+            VStack(alignment: .leading, spacing: Space.tiny) {
+                Toggle("アラームで鳴らす", isOn: Binding(get: { requesting || useAlarm }, set: { chooseAlarm($0) }))
+                    .frame(minHeight: Space.hit).skeletonInk()
+                    .accessibilityIdentifier("ritual.break.alarm")
+                Text("集中モード中や消音時も鳴る")
+                    .font(.subheadline).foregroundStyle(Ink.sub(contrast)).skeletonInk()
+                if alarmDenied {
+                    Text("アラームは許可されていない。iPhoneの設定で変更できる")
+                        .font(.subheadline).accessibilityIdentifier("ritual.break.alarmDenied")
+                }
+            }
+            if case let .scheduled(item) = reminder {
+                let duration = item.minutes
+                let fire = item.fire
                 // 開き直した場合も予約時刻を基準にし、分が変わるときだけ更新する。
                 let ticks = (0...duration.rawValue).reversed().map { fire.addingTimeInterval(-Double($0 * 60)) }
                 TimelineView(.explicit(ticks)) { tick in
@@ -125,8 +147,13 @@ private struct BreakChoices: View {
                     VStack(spacing: Space.small) {
                         choices(selected: remaining > 0 ? duration : nil)
                         if remaining > 0 {
-                            Text("\(remaining)分後に知らせる").font(.subheadline)
+                            Text(item.useAlarm == true ? "あと\(remaining)分でアラームが鳴る" : "\(remaining)分後に知らせる")
+                                .font(.subheadline)
                                 .accessibilityIdentifier("ritual.break.scheduled")
+                            if alarmFallback {
+                                Text("アラームを予約できなかった。通知で知らせる").font(.subheadline)
+                                    .accessibilityIdentifier("ritual.break.alarmFallback")
+                            }
                         }
                     }
                 }
@@ -136,6 +163,27 @@ private struct BreakChoices: View {
                     Text("通知が許可されていないので知らせない").font(.subheadline)
                 }
             }
+        }
+        .disabled(requesting)
+        .task(id: scene) {
+            // iPhoneの設定で許可を取り消した場合。画面を開くだけでは許可を求めない。
+            guard scene == .active, useAlarm, !requesting else { return }
+            let allowed = await model.breakAlarms.isAuthorized()
+            guard !Task.isCancelled, useAlarm, !requesting, !allowed else { return }
+            useAlarm = false
+            alarmDenied = true
+        }
+    }
+
+    private func chooseAlarm(_ enabled: Bool) {
+        alarmDenied = false
+        guard enabled else { useAlarm = false; return }
+        requesting = true
+        Task {
+            let allowed = await model.breakAlarms.authorize()
+            useAlarm = allowed
+            alarmDenied = !allowed
+            requesting = false
         }
     }
 
@@ -148,11 +196,11 @@ private struct BreakChoices: View {
     }
 
     @ViewBuilder private func buttons(selected: RitualBreak?) -> some View {
-        Choice(title: "知らせない", selected: selected == nil) { act(.selectBreak(nil, .now)) }
+        Choice(title: "知らせない", selected: selected == nil) { act(.selectBreak(nil, .now, useAlarm: false)) }
             .accessibilityIdentifier("ritual.break.off")
         ForEach(RitualBreak.allCases, id: \.rawValue) { duration in
             Choice(title: "\(duration.rawValue)分", selected: selected == duration) {
-                act(.selectBreak(duration, .now))
+                act(.selectBreak(duration, .now, useAlarm: useAlarm))
             }
             .accessibilityIdentifier("ritual.break.\(duration.rawValue)")
         }
