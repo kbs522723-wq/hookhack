@@ -422,20 +422,22 @@ final class HookHackUITests: HookHackUITestCase {
         let app = launch(seed: "sample", extra: ["-pendingRoute", "ritual"])
         waitForLabel("明かりを落とす", on: element("ritual.step", in: app))
         tap("ritual.more", in: app)
-        // メニューは「…」から広がって現れる。広がり終える前に押すと、項目の外に当たることがある。
-        let item = app.buttons["ritual.scratch"]
-        let ready = NSPredicate(format: "exists == true AND hittable == true")
-        wait(for: [expectation(for: ready, evaluatedWith: item)], timeout: 20)
+        // メニューが開き終えるのを、もう1つの項目が押せる状態になることで待つ。
+        let end = app.buttons["ritual.end"]
+        wait(for: [expectation(for: NSPredicate(format: "hittable == true"), evaluatedWith: end)], timeout: 20)
         Thread.sleep(forTimeInterval: 1)
+        // 同じ識別子の要素が、メニューの外（「…」の下）にも出ていることがある。押せるもののうち、木の後ろ（開いたメニュー）を押す。
+        let items = app.buttons.matching(identifier: "ritual.scratch")
+        let before = frames(items) + " more=\(frames(app.buttons.matching(identifier: "ritual.more")))"
+            + " end=\(frames(app.buttons.matching(identifier: "ritual.end")))"
+            + " window=\(app.windows.firstMatch.frame.integral)"
+        let item = items.allElementsBoundByIndex.last(where: { $0.isHittable }) ?? items.firstMatch
         item.tap()
         if !app.buttons["scratch.close"].waitForExistence(timeout: 20) {
             // ログの1行は4000字ほどで切れる。画面の木をそのまま出さず、見分けに要る値だけを出す。
             let step = app.descendants(matching: .any)["ritual.step"]
-            let today = app.descendants(matching: .any)["today.date"]
-            XCTFail("脱線メモのシートが出ない: menuOpen=\(item.exists)"
+            XCTFail("脱線メモのシートが出ない: before=\(before) after=\(frames(items))"
                     + " ritualHittable=\(step.exists && step.isHittable)"
-                    + " todayHittable=\(today.exists && today.isHittable)"
-                    + " scratchSkeleton=\(app.descendants(matching: .any)["skeleton.scratch-notes"].exists)"
                     + " " + screenSummary(app))
             return
         }
@@ -577,6 +579,13 @@ class HookHackUITestCase: XCTestCase {
         }
         XCTAssertTrue(item.isHittable, id)
         return item
+    }
+
+    /// 失敗の報告用に、同じ識別子の要素の数と、それぞれの位置・押せるかを並べる。
+    @MainActor
+    func frames(_ query: XCUIElementQuery) -> String {
+        let all = query.allElementsBoundByIndex
+        return "\(all.count)[" + all.map { "\($0.frame.integral) h=\($0.isHittable)" }.joined(separator: ";") + "]"
     }
 
     /// 失敗の報告用に、いまの画面にある見出しと識別子を短く並べる。UUID の部分は「*」にまとめる。
