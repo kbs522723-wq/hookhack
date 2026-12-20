@@ -97,6 +97,11 @@ struct EditorScreen: View {
             HookField(title: "最初の一動作", text: value.firstAction, prompt: "しおりのページを開く", id: "editor.action")
                 .focused($focused).submitLabel(.next)
                 .onSubmit { if value.wrappedValue.firstAction.nonempty != nil { move(.summary) } }
+            #if canImport(FoundationModels)
+            if value.wrappedValue.firstAction.nonempty != nil {
+                EditorSuggestions(draft: value, fake: model.settings.fakeSuggestions) { focused = false }
+            }
+            #endif
             next(disabled: value.wrappedValue.firstAction.nonempty == nil, to: .summary)
         case .summary:
             PaperCard {

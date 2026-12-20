@@ -36,7 +36,7 @@ struct EditorOptions: View {
                 // 通知を予約できるのは、きっかけが時刻の計画だけ。
                 if draft.cue.kind == .time { reminder }
             }
-            HookField(title: "短縮版の一動作", text: $draft.miniAction.fieldText, id: "editor.mini")
+            miniActionField
             HookField(title: "崩れた日の機会", text: $draft.fallbackCue.fieldText, id: "editor.fallback")
             environmentField
             HookField(title: "実行中の楽しみ", text: $draft.enjoyment.fieldText, id: "editor.enjoyment")
@@ -57,6 +57,10 @@ struct EditorOptions: View {
             }
             if draft.kind == .ritual { RitualStepsEditor(steps: $draft.steps) }
         }
+    }
+
+    var miniActionField: some View {
+        HookField(title: "短縮版の一動作", text: $draft.miniAction.fieldText, id: "editor.mini")
     }
 
     @ViewBuilder func reviewFields(_ field: ReviewEditField) -> some View {

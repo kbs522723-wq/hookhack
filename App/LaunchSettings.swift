@@ -18,6 +18,8 @@ nonisolated struct LaunchSettings: Sendable {
     let pendingRoute: PendingRoute.Kind?
     /// 画面のテストが、ウィジェットからのリンクの代わりに渡す URL。
     let openURL: URL?
+    /// 見本の計画でだけ、端末のモデルを呼ばずに決まった案を使う。
+    let fakeSuggestions: Bool
     private let seedSession: UUID
 
     init(arguments: [String] = ProcessInfo.processInfo.arguments) {
@@ -44,6 +46,7 @@ nonisolated struct LaunchSettings: Sendable {
         let route = value("-pendingRoute").flatMap(PendingRoute.Kind.init(rawValue:))
         pendingRoute = seed == .sample || (seed == .empty && route == .scratch) ? route : nil
         openURL = seed == .sample ? value("-openURL").flatMap { URL(string: $0) } : nil
+        fakeSuggestions = seed == .sample && arguments.contains("-fakeSuggestions")
     }
 
     var now: Date { fixedDate ?? Date() }

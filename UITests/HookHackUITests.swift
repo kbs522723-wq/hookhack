@@ -35,6 +35,34 @@ final class HookHackUITests: HookHackUITestCase {
     }
 
     @MainActor
+    func testSmallerActionsReplaceOnlyTheChosenFields() {
+        let app = launch(seed: "sample", extra: ["-fakeSuggestions"])
+        let reading = first(app, prefix: "today.detail.")
+        XCTAssertTrue(reading.label.contains("読書"))
+        reading.tap()
+        scrollTo("detail.edit", inside: "detail.scroll", in: app).tap()
+        tap("editor.next", in: app)
+        let action = element("editor.action", in: app)
+        tap("editor.smaller", in: app)
+
+        let choice = element("editor.smaller.first.0", in: app)
+        let mini = element("editor.mini", in: app)
+        let originalMini = mini.value as? String
+        XCTAssertEqual(choice.label, "本を手に取る")
+        XCTAssertEqual(action.value as? String, "しおりのページを開く")
+        choice.tap()
+        XCTAssertEqual(action.value as? String, "本を手に取る")
+        XCTAssertEqual(mini.value as? String, originalMini)
+        tap("editor.smaller.mini.0", in: app)
+        XCTAssertEqual(mini.value as? String, "表紙に触れる")
+        XCTAssertEqual(action.value as? String, "本を手に取る")
+
+        tap("editor.smaller.close", in: app)
+        XCTAssertFalse(choice.exists)
+        XCTAssertEqual(action.value as? String, "本を手に取る")
+    }
+
+    @MainActor
     func testReadingOffersBedtimeUntilHiddenToday() {
         // 読書は19時に開始済み。22時の寝る準備にはまだ記録がない。
         let app = launch(seed: "sample", now: "2026-12-17T20:00:00+09:00")
