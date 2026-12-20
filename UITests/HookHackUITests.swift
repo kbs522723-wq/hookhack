@@ -418,6 +418,10 @@ final class HookHackUITests: HookHackUITestCase {
         waitForLabel("明かりを落とす", on: element("ritual.step", in: app))
         tap("ritual.more", in: app)
         tap("ritual.scratch", in: app)
+        // 出ないときは、シートが出ていないのか中身が読めていないのかを、ログで見分けられるようにする。
+        XCTAssertTrue(app.buttons["scratch.close"].waitForExistence(timeout: 30),
+                      "脱線メモのシートが出ない: " + app.debugDescription.prefix(6000)
+                        .replacingOccurrences(of: "\n", with: " ⏎ "))
         let field = element("scratch.text", in: app)
         field.tap()
         field.typeText("Buy milk\n")
