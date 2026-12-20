@@ -334,6 +334,48 @@ final class HookHackUITests: HookHackUITestCase {
     }
 
     @MainActor
+    func testPendingScratchAcceptsTextWithoutATapAndClosesAfterAdding() {
+        let app = launch(seed: "empty", extra: ["-pendingRoute", "scratch"])
+        let field = element("scratch.text", in: app)
+        // 欄を押さずに入力し、計画が一つもなくても預けられることを確かめる。
+        field.typeText("Return book")
+        scrollTo("scratch.add", inside: "scratch.scroll", in: app).tap()
+        XCTAssertTrue(field.waitForNonExistence(timeout: 10))
+        tap("today.scratch", in: app)
+        XCTAssertTrue(app.staticTexts["Return book"].waitForExistence(timeout: 10))
+    }
+
+    @MainActor
+    func testCompletedRitualLetsYouResolveItsScratchNote() {
+        let app = launch(seed: "sample", extra: ["-pendingRoute", "ritual"])
+        waitForLabel("明かりを落とす", on: element("ritual.step", in: app))
+        tap("ritual.more", in: app)
+        tap("ritual.scratch", in: app)
+        let field = element("scratch.text", in: app)
+        field.tap()
+        field.typeText("Buy milk\n")
+        let resolve = first(app, prefix: "scratch.resolve.")
+        let id = String(resolve.identifier.dropFirst("scratch.resolve.".count))
+        tap("scratch.close", in: app)
+        for step in ["明かりを落とす", "明日の服を置く", "歯を磨く"] {
+            waitForLabel(step, on: element("ritual.step", in: app))
+            scrollTo("ritual.complete", inside: "ritual.scroll", in: app).tap()
+        }
+        _ = element("record.handoff", in: app)
+        let heading = app.staticTexts["この儀式の脱線メモ"]
+        let note = app.staticTexts["Buy milk"]
+        XCTAssertTrue(heading.waitForExistence(timeout: 10))
+        XCTAssertTrue(note.waitForExistence(timeout: 10))
+        let button = scrollTo("record.scratch.resolve.\(id)", inside: "record.scroll", in: app)
+        waitForLabel("片づけた", on: button)
+        button.tap()
+        XCTAssertTrue(note.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(button.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(heading.waitForNonExistence(timeout: 10))
+        _ = element("record.handoff", in: app)
+    }
+
+    @MainActor
     func testSettingsAndScratchNotes() {
         let app = launch(seed: "sample")
         tap("today.settings", in: app)

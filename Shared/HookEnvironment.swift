@@ -43,7 +43,7 @@ nonisolated enum HookLink {
 }
 
 nonisolated struct PendingRoute: Codable, Equatable, Sendable {
-    enum Kind: String, Codable, Sendable { case pause, ritual, today }
+    enum Kind: String, Codable, Sendable { case pause, ritual, today, scratch }
     let kind: Kind
     let planID: String
     let runID: String?

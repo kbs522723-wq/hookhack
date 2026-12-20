@@ -9,6 +9,35 @@ import HookHackCore
     #expect(RitualRun.oneLine("a  b\u{2028}c") == "a  b c")
 }
 
+@Test func scratchLineHandlesParagraphBreaksAndPreservesInnerSpaces() {
+    let line = RitualRun.oneLine("電池を買う\u{0085}　\u{2029} 単3\t4本")
+    #expect(line == "電池を買う 単3\t4本")
+    #expect(RitualRun.oneLine(line) == line)
+}
+
+@Test func scratchNoteSelectsOnlyOneRunningOrPausedRitual() throws {
+    let f = try CoreFixture()
+    let plan = f.plan(.ritual, steps: [RitualStep(id: "step", title: "本を開く")])
+    let t = f.monday
+    let first = try #require(RitualRun.start(id: "a", plan: plan, opportunityID: "one", at: t))
+    let second = try #require(RitualRun.start(id: "b", plan: plan, opportunityID: "two", at: t))
+    let paused = second.pausing(at: t + 1)
+    let finished = first.completingStep(at: t + 1)
+    let abandoned = second.abandoning(at: t + 1)
+    let automatic = ScratchNote.CaptureTarget.automatic
+    #expect(automatic.runID(in: []) == nil)
+    #expect(automatic.runID(in: [finished, abandoned]) == nil)
+    #expect(automatic.runID(in: [first]) == first.id)
+    #expect(automatic.runID(in: [finished, paused]) == paused.id)
+    #expect(automatic.runID(in: [first, second]) == nil)
+    #expect(automatic.runID(in: [first, paused]) == nil)
+    #expect(automatic.runID(in: [first.pausing(at: t + 1), paused]) == nil)
+    let presented = ScratchNote.CaptureTarget.presented(first.id)
+    #expect(presented.runID(in: [paused, first]) == first.id)
+    #expect(presented.runID(in: [paused, finished]) == nil)
+    #expect(ScratchNote.CaptureTarget.presented(nil).runID(in: [paused]) == nil)
+}
+
 @Test func returnNoteBelongsToOneStepAndTakesPriorityOverHandoff() throws {
     let f = try CoreFixture()
     let t = f.monday

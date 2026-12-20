@@ -56,4 +56,18 @@ public struct ScratchNote: Codable, Equatable, Sendable {
         self.createdAt = createdAt
         self.resolvedAt = resolvedAt
     }
+
+    public enum CaptureTarget: Sendable {
+        case automatic
+        /// 手前の儀式を特定できないときや、すでに終わったときは、別の実行に振り替えない。
+        case presented(String?)
+
+        public func runID(in runs: [RitualRun]) -> String? {
+            let ongoing = runs.filter { $0.state == .running || $0.state == .paused }
+            switch self {
+            case .automatic: return ongoing.count == 1 ? ongoing.first?.id : nil
+            case let .presented(id): return ongoing.first { $0.id == id }?.id
+            }
+        }
+    }
 }

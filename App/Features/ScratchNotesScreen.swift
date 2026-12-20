@@ -3,7 +3,10 @@ import HookHackCore
 
 struct ScratchNotesScreen: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
     var runID: String? = nil
+    var quickEntry: ScratchNote.CaptureTarget? = nil
+    @FocusState private var focused: Bool
     @State private var text = ""
     @State private var showResolved = false
     @State private var adding = false
@@ -13,22 +16,30 @@ struct ScratchNotesScreen: View {
         StorePage(key: "scratch-notes", load: { try await $0.scratchNotes() }, isEmpty: { $0.isEmpty }) { notes in
             page(notes)
         } placeholder: {
-            page([ScratchNote(id: "sample", text: "帰りに本を返す", createdAt: model.now)])
+            page([ScratchNote(id: "sample", text: "帰りに本を返す", createdAt: model.now)], placeholder: true)
         } emptyView: { page([]) }
         .navigationTitle("脱線メモ").navigationBarTitleDisplayMode(.inline)
         .toolbar { SheetClose(id: "scratch.close") }
         .operationAlert($error)
     }
 
-    private func page(_ notes: [ScratchNote]) -> some View {
+    private var entry: String? { quickEntry != nil ? RitualRun.oneLine(text) : text.nonempty }
+
+    private func page(_ notes: [ScratchNote], placeholder: Bool = false) -> some View {
         let resolved = notes.filter { $0.resolvedAt != nil }
         return PageColumn(scrollID: "scratch.scroll") {
             PaperCard {
-                HookField(title: "あとで片づけること", text: $text, id: "scratch.text")
+                let field = HookField(title: "あとで片づけること", text: $text, id: "scratch.text")
                     .disabled(adding)
                     .submitLabel(.done).onSubmit { add() }
+                // 骨格の下にも入力欄がある。中身が見えたときに本物の欄だけに焦点を置く。
+                if quickEntry != nil && !placeholder && model.presented.contains("scratch-notes") {
+                    field.focused($focused).onAppear { if !adding { focused = true } }
+                } else {
+                    field
+                }
                 Button("追加") { add() }.buttonStyle(HookButton(primary: true))
-                    .disabled(text.nonempty == nil || adding).accessibilityIdentifier("scratch.add")
+                    .disabled(entry == nil || adding).accessibilityIdentifier("scratch.add")
             }
             if notes.isEmpty {
                 EmptyMessage(title: "メモはありません").accessibilityIdentifier("scratch.empty")
@@ -60,15 +71,20 @@ struct ScratchNotesScreen: View {
     }
 
     private func add() {
-        guard let entry = text.nonempty, !adding else { return }
+        guard let entry, !adding else { return }
         adding = true
         Task {
             defer { adding = false }
             do {
                 let done = try await model.write("scratch.add") { db, date in
-                    try await db.addScratchNote(entry, runID: runID, at: date)
+                    if let quickEntry {
+                        try await db.captureScratchNote(entry, target: quickEntry, at: date)
+                    } else {
+                        try await db.addScratchNote(entry, runID: runID, at: date)
+                    }
                 }
-                if done { text = "" }
+                guard done else { return }
+                if quickEntry != nil { dismiss() } else { text = "" }
             } catch { self.error = error.localizedDescription }
         }
     }

@@ -57,7 +57,9 @@ final class AppModel {
                 }.value
                 try Task.checkCancellation()
                 store = db
-                if let route = settings.pendingRoute {
+                if settings.pendingRoute == .scratch {
+                    try PendingRoute(.scratch, planID: "").save(in: HookPreferences.defaults(settings))
+                } else if let route = settings.pendingRoute {
                     let kind: PlanKind = route == .pause ? .replace : .ritual
                     if let plan = try await db.plans(status: .active).first(where: { $0.kind == kind }) {
                         try PendingRoute(route, planID: plan.id).save(in: HookPreferences.defaults(settings))

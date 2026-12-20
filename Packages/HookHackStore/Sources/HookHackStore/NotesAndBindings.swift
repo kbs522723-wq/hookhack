@@ -27,10 +27,24 @@ extension HookStore {
     @discardableResult
     public func addScratchNote(_ text: String, runID: String? = nil, at date: Date, operationID: String? = nil) throws -> ScratchNote {
         try command("addScratchNote", operationID: operationID, at: date) {
-            let note = ScratchNote(id: UUID().uuidString, text: text, runID: runID, createdAt: date)
-            try db.insert(note)
-            return note
+            try insertScratchNote(text, runID: runID, at: date)
         }
+    }
+
+    /// 外から預けるときは、実行を選んでから保存するまでに別の接続が進行を変えないようにする。
+    @discardableResult
+    public func captureScratchNote(_ text: String, target: ScratchNote.CaptureTarget = .automatic,
+                                   at date: Date) throws -> ScratchNote {
+        try command("addScratchNote", operationID: nil, at: date) {
+            let runID = try target.runID(in: ongoingRuns())
+            return try insertScratchNote(text, runID: runID, at: date)
+        }
+    }
+
+    private func insertScratchNote(_ text: String, runID: String?, at date: Date) throws -> ScratchNote {
+        let note = ScratchNote(id: UUID().uuidString, text: text, runID: runID, createdAt: date)
+        try db.insert(note)
+        return note
     }
 
     @discardableResult
@@ -46,6 +60,11 @@ extension HookStore {
     public func scratchNotes(unresolvedOnly: Bool = false) throws -> [ScratchNote] {
         let filter = unresolvedOnly ? "WHERE resolved_at IS NULL" : ""
         return try db.records(ScratchNote.self, filter + " ORDER BY created_at DESC, id")
+    }
+
+    public func unresolvedScratchNotes(runID: String) throws -> [ScratchNote] {
+        try db.records(ScratchNote.self, "WHERE run_id = ? AND resolved_at IS NULL ORDER BY created_at DESC, id",
+                       [.text(runID)])
     }
 
     @discardableResult

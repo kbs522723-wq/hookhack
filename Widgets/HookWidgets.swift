@@ -7,6 +7,7 @@ struct HookWidgets: WidgetBundle {
         TodayWidget()
         OpportunityControl()
         PauseControl()
+        ScratchControl()
         RitualActivityWidget()
     }
 }

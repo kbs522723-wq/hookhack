@@ -64,6 +64,24 @@ struct StartRitualIntent: AppIntent {
     }
 }
 
+nonisolated private struct EmptyScratchNoteError: Error, CustomLocalizedStringResourceConvertible {
+    var localizedStringResource: LocalizedStringResource { "メモが空なので預けなかった" }
+}
+
+struct CaptureScratchNoteIntent: AppIntent {
+    nonisolated static let title: LocalizedStringResource = "脱線メモを預ける"
+    nonisolated static let supportedModes: IntentModes = .background
+    nonisolated init() {}
+    @Parameter(title: "メモ", requestValueDialog: "何を預けますか？") var text: String
+
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        guard let line = RitualRun.oneLine(text) else { throw EmptyScratchNoteError() }
+        let db = try HookEnvironment.openStore()
+        try await db.captureScratchNote(line, at: .now)
+        return .result(dialog: "脱線メモに預けた")
+    }
+}
+
 struct TestConnectionIntent: AppIntent {
     nonisolated static let title: LocalizedStringResource = "接続を試す"
     nonisolated init() {}
@@ -96,6 +114,8 @@ nonisolated struct HookShortcuts: AppShortcutsProvider {
                     shortTitle: "1拍おく", systemImageName: "pause")
         AppShortcut(intent: StartRitualIntent(), phrases: ["\(.applicationName)で儀式を始める"],
                     shortTitle: "儀式を始める", systemImageName: "list.number")
+        AppShortcut(intent: CaptureScratchNoteIntent(), phrases: ["\(.applicationName)に脱線メモを預ける"],
+                    shortTitle: "脱線メモを預ける", systemImageName: "note.text")
     }
 }
 #endif

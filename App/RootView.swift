@@ -48,6 +48,8 @@ struct RootView: View {
     @State private var routeWon = false
     /// 「今日」に記録のシートを開かせる。依頼ごとに値を変える。
     @State private var recordRequest: UUID?
+    @State private var scratchFromControl = false
+    @State private var scratchOverAction = false
 
     var body: some View {
         TabView(selection: $tab) {
@@ -74,6 +76,14 @@ struct RootView: View {
                 case let .pause(id): PauseScreen(planID: id)
                 }
             }
+            .sheet(isPresented: $scratchOverAction) {
+                NavigationStack {
+                    ScratchNotesScreen(quickEntry: scratchTarget(for: destination))
+                }
+            }
+        }
+        .sheet(isPresented: $scratchFromControl) {
+            NavigationStack { ScratchNotesScreen(quickEntry: .automatic) }
         }
         .environment(\.hookReduceMotion, systemMotion || model.settings.reduceMotion)
         .environment(cache)
@@ -169,6 +179,13 @@ struct RootView: View {
             .contains { !$0.isHidden && $0.rootViewController?.presentedViewController != nil }
     }
 
+    private func scratchTarget(for destination: ActionDestination) -> ScratchNote.CaptureTarget {
+        guard case let .ritual(planID, requestedID) = destination else { return .automatic }
+        let id = requestedID ?? model.settings.presentedRitualID
+        let run = model.data?.ongoingRuns.first { $0.planID == planID && $0.id == id }
+        return .presented(run?.id)
+    }
+
     @discardableResult
     private func takePendingRoute() -> Bool {
         // 行き先は、取り出すと保存先から消える。リンクが待っている読み取りより古いデータでは、取り出さない。
@@ -178,7 +195,7 @@ struct RootView: View {
             guard data.ongoingRuns.contains(where: {
                 $0.id == runID && $0.planID == route.planID && $0.state == .paused
             }) else { return false }
-        } else if data.plan(route.planID) == nil {
+        } else if route.kind != .scratch, data.plan(route.planID) == nil {
             return false
         }
         // 通知やショートカットが決めた行き先を優先し、同じときに届いたウィジェットのリンクは捨てる。
@@ -193,6 +210,10 @@ struct RootView: View {
         case .today: action = nil
         case .pause: action = .pause(route.planID)
         case .ritual: action = .ritual(route.planID, route.runID)
+        case .scratch:
+            // 全画面の儀式や「1拍おく」を閉じず、その上から入力できるようにする。
+            if action == nil { scratchFromControl = true }
+            else { scratchOverAction = true }
         }
         return true
     }

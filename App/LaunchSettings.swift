@@ -41,7 +41,8 @@ nonisolated struct LaunchSettings: Sendable {
         stillBackdrop = arguments.contains("-stillBackdrop")
         // 骨格を操作せず、撮影対象の画面へ直接入る。
         capture = seed != nil && hold ? value("-captureScreen") : nil
-        pendingRoute = seed == .sample ? value("-pendingRoute").flatMap(PendingRoute.Kind.init(rawValue:)) : nil
+        let route = value("-pendingRoute").flatMap(PendingRoute.Kind.init(rawValue:))
+        pendingRoute = seed == .sample || (seed == .empty && route == .scratch) ? route : nil
         openURL = seed == .sample ? value("-openURL").flatMap { URL(string: $0) } : nil
     }
 

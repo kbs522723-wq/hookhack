@@ -28,10 +28,12 @@ struct RecordScreen: View {
         } ?? false)
         Group {
             if fromHistory, let record {
-                StorePage(key: "record-sheet", scope: record.id, load: { try await $0.historicalRecord(record.id) },
-                          isEmpty: { $0 == nil || plan == nil }) { entry in
-                    if let entry, let plan {
-                        form(plan: plan, version: entry.version, existing: entry.row, options: [], selection: $selected)
+                StorePage(key: "record-sheet", scope: completedRunID ?? record.id,
+                          load: { try await loadRecord(record.id, from: $0) },
+                          isEmpty: { $0.record == nil || plan == nil }) { page in
+                    if let entry = page.record, let plan {
+                        form(plan: plan, version: entry.version, existing: entry.row, options: [], selection: $selected,
+                             scratchNotes: page.notes)
                     }
                 } placeholder: { placeholder } emptyView: {
                     PageColumn { EmptyMessage(title: "記録が見つかりません") }
@@ -57,13 +59,20 @@ struct RecordScreen: View {
         }
     }
 
+    private func loadRecord(_ id: String, from db: HookStore) async throws
+        -> (record: HistoricalRecord?, notes: [ScratchNote]) {
+        let entry = try await db.historicalRecord(id)
+        guard let completedRunID else { return (entry, []) }
+        return (entry, try await db.unresolvedScratchNotes(runID: completedRunID))
+    }
+
     private var placeholder: some View {
         form(plan: Fixture.reading, version: Fixture.reading.content, existing: nil, options: Fixture.plans,
              selection: .constant(Fixture.plans.first?.id ?? selected))
     }
 
     private func form(plan: Plan, version: PlanContent, existing: Opportunity?, options: [Plan],
-                      selection: Binding<String>) -> some View {
+                      selection: Binding<String>, scratchNotes: [ScratchNote] = []) -> some View {
         PageColumn(scrollID: "record.scroll") {
             if canChoose {
                 Picker("計画", selection: selection) {
@@ -72,7 +81,8 @@ struct RecordScreen: View {
                 .frame(minHeight: Space.hit)
                 .accessibilityIdentifier("record.plan")
             }
-            RecordForm(plan: plan, version: version, existing: existing, fromHistory: fromHistory, completedRunID: completedRunID)
+            RecordForm(plan: plan, version: version, existing: existing, fromHistory: fromHistory,
+                       completedRunID: completedRunID, scratchNotes: scratchNotes)
                 .id(plan.id)
         }
     }
@@ -84,6 +94,7 @@ private struct RecordForm: View {
     let plan: Plan
     let fromHistory: Bool
     let completedRunID: String?
+    let scratchNotes: [ScratchNote]
     @State private var handoff = ""
     @State private var version: PlanContent
     @State private var revision: Int
@@ -100,10 +111,12 @@ private struct RecordForm: View {
     @State private var saving = false
     @State private var error: String?
 
-    init(plan: Plan, version: PlanContent, existing: Opportunity?, fromHistory: Bool, completedRunID: String?) {
+    init(plan: Plan, version: PlanContent, existing: Opportunity?, fromHistory: Bool, completedRunID: String?,
+         scratchNotes: [ScratchNote]) {
         self.plan = plan
         self.fromHistory = fromHistory
         self.completedRunID = completedRunID
+        self.scratchNotes = scratchNotes
         _version = State(initialValue: version)
         _revision = State(initialValue: existing?.revision ?? plan.revision)
         _original = State(initialValue: existing)
@@ -129,6 +142,16 @@ private struct RecordForm: View {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: Space.small) { choices }.fixedSize(horizontal: true, vertical: false)
                 VStack(alignment: .leading, spacing: Space.small) { choices }
+            }
+        }
+        if completedRunID != nil, !scratchNotes.isEmpty {
+            PaperCard {
+                Text("この儀式の脱線メモ").font(.headline).accessibilityAddTraits(.isHeader)
+                ForEach(scratchNotes, id: \.id) { item in
+                    Text(item.text)
+                    Button("片づけた") { resolve(item) }.buttonStyle(HookButton())
+                        .accessibilityIdentifier("record.scratch.resolve.\(item.id)")
+                }
             }
         }
         PaperCard {
@@ -193,6 +216,16 @@ private struct RecordForm: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(id)
         .accessibilityValue(answer == .yes ? "した" : answer == .no ? "しなかった" : "未回答")
+    }
+
+    private func resolve(_ item: ScratchNote) {
+        Task {
+            do {
+                _ = try await model.write("scratch.resolve.\(item.id)") { db, date in
+                    try await db.resolveScratchNote(id: item.id, at: date)
+                }
+            } catch { self.error = error.localizedDescription }
+        }
     }
 
     private func save() {

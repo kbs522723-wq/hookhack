@@ -17,9 +17,24 @@ struct ControlSignalIntent: AppIntent {
 }
 
 nonisolated enum HookControlDestination: String, AppEnum {
-    case pause
+    case pause, scratch
     static let typeDisplayRepresentation = TypeDisplayRepresentation(name: "画面")
-    static let caseDisplayRepresentations: [Self: DisplayRepresentation] = [.pause: "1拍おく"]
+    static let caseDisplayRepresentations: [Self: DisplayRepresentation] = [.pause: "1拍おく", .scratch: "脱線メモ"]
+}
+
+struct ControlScratchIntent: OpenIntent {
+    nonisolated static let title: LocalizedStringResource = "脱線メモ"
+    nonisolated static let isDiscoverable = false
+    nonisolated static let supportedModes: IntentModes = .foreground(.deferred)
+    @Parameter(title: "画面") var target: HookControlDestination
+
+    nonisolated init() {}
+    init(target: HookControlDestination) { self.target = target }
+
+    func perform() async throws -> some IntentResult {
+        try PendingRoute(.scratch, planID: "").save()
+        return .result()
+    }
 }
 
 struct ControlPauseIntent: OpenIntent {

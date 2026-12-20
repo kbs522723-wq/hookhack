@@ -19,6 +19,43 @@ private func threeStepRitual(in store: HookStore, at date: Date) async throws ->
     return try await store.startRitual(planID: plan.id, at: date, operationID: "start")
 }
 
+@Test func completionOnlyShowsUnresolvedNotesFromThatRun() async throws {
+    let t = Date(timeIntervalSinceReferenceDate: 0)
+    let db = try HookStore(inMemory: .current)
+    let first = try await timedRitual(in: db, at: t)
+    let keep = try await db.captureScratchNote("本を返す", at: t + 1)
+    let done = try await db.addScratchNote("洗濯", runID: first.id, at: t + 2)
+    try await db.resolveScratchNote(id: done.id, at: t + 3)
+    let next = try await db.startRitual(planID: first.planID, at: t + 20, operationID: "next")
+    let general = try await db.captureScratchNote("全体", at: t + 21)
+    let other = try await db.captureScratchNote("次の実行", target: .presented(next.id), at: t + 22)
+    _ = try await db.advanceRitual(first, to: first.completingStep(at: t + 23))
+    let stale = try await db.captureScratchNote("終了後", target: .presented(first.id), at: t + 24)
+    #expect(keep.runID == first.id)
+    #expect(general.runID == nil && stale.runID == nil)
+    let notes = try await db.unresolvedScratchNotes(runID: first.id)
+    let others = try await db.unresolvedScratchNotes(runID: next.id)
+    #expect(notes == [keep])
+    #expect(others == [other])
+    try await db.resolveScratchNote(id: keep.id, at: t + 25)
+    let remaining = try await db.unresolvedScratchNotes(runID: first.id)
+    #expect(remaining.isEmpty)
+}
+
+@Test func deletingRitualOpportunityKeepsItsScratchNoteInTheGeneralList() async throws {
+    let t = Date(timeIntervalSinceReferenceDate: 0)
+    let db = try HookStore(inMemory: .current)
+    let run = try await timedRitual(in: db, at: t)
+    _ = try await db.advanceRitual(run, to: run.pausing(at: t + 1))
+    let note = try await db.captureScratchNote("本を返す", at: t + 2)
+    #expect(note.runID == run.id)
+    try await db.deleteOpportunity(id: run.opportunityID, at: t + 3)
+    let deleted = try await db.ritualRun(id: run.id)
+    let notes = try await db.scratchNotes(unresolvedOnly: true)
+    #expect(deleted == nil)
+    #expect(notes == [ScratchNote(id: note.id, text: note.text, createdAt: note.createdAt)])
+}
+
 @Test func activityReplayAndStaleButtonsReturnTheCurrentRunWithoutWriting() async throws {
     let t = Date(timeIntervalSinceReferenceDate: 0)
     let db = try HookStore(inMemory: .current)

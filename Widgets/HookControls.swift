@@ -33,3 +33,14 @@ struct PauseControl: ControlWidget {
         .displayName("1拍おく")
     }
 }
+
+struct ScratchControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: "hook.control.scratch") {
+            ControlWidgetButton(action: ControlScratchIntent(target: .scratch)) {
+                Label("脱線メモ", systemImage: "note.text")
+            }
+        }
+        .displayName("脱線メモ")
+    }
+}
