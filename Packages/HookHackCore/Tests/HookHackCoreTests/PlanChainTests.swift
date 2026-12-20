@@ -38,8 +38,9 @@ struct PlanSuggestionTests {
     }
 
     private func suggestions(_ plans: [Plan], _ records: [Opportunity], runs: [RitualRun] = [],
-                             hidden: Set<String> = []) -> [PlanChain.Suggestion] {
-        PlanChain.suggestions(on: day, plans: plans, opportunities: records, runs: runs, hiddenPlanIDs: hidden)
+                             hidden: Set<String> = [], pending: Set<String> = []) -> [PlanChain.Suggestion] {
+        PlanChain.suggestions(on: day, plans: plans, opportunities: records, runs: runs, hiddenPlanIDs: hidden,
+                              pendingPlanIDs: pending)
     }
 
     @Test func onlyTodaysStartsOfferOneStepOfTheCurrentChain() throws {
@@ -75,6 +76,9 @@ struct PlanSuggestionTests {
             target.localDay = try #require(day.adding(days: -1))
             #expect(suggestions([a, b], [started, target]).map(\.target) == [b])
         }
+        // 前日に届いて未確認のままの B は「今日」の未確認の機会に残るので、つながりの行は出さない。
+        #expect(suggestions([a, b], [started], pending: ["b"]).isEmpty)
+        #expect(suggestions([a, b], [started], pending: ["a"]).map(\.target) == [b])
     }
 
     @Test func aRitualWaitsForCompletionOrAbandonmentOnEitherSide() throws {

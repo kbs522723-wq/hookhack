@@ -105,7 +105,8 @@ struct TodayScreen: View {
                 }
                 if let data = model.data {
                     let suggestions = PlanChain.suggestions(on: data.day, plans: data.plans, opportunities: data.records,
-                                                            runs: data.ongoingRuns, hiddenPlanIDs: model.hiddenNextPlanIDs)
+                                                            runs: data.ongoingRuns, hiddenPlanIDs: model.hiddenNextPlanIDs,
+                                                            pendingPlanIDs: Set(data.candidates.map(\.planID)))
                     ForEach(suggestions, id: \.target.id) { suggestion in
                         nextPlanRow(suggestion, day: data.day)
                     }

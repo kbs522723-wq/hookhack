@@ -26,13 +26,15 @@ public struct PlanChain: Sendable {
     }
 
     /// 当日の開始記録から、現在の計画の1段先だけを見る。候補は機会にしない。
+    /// 前日以前に届いて未確認のままの機会は当日の記録に入らないので、`pendingPlanIDs` で別に受け取る。
     public static func suggestions(on day: LocalDay, plans: [Plan], opportunities: [Opportunity],
-                                   runs: [RitualRun], hiddenPlanIDs: Set<String>) -> [Suggestion] {
+                                   runs: [RitualRun], hiddenPlanIDs: Set<String>,
+                                   pendingPlanIDs: Set<String> = []) -> [Suggestion] {
         guard plans.contains(where: { $0.content.nextPlanID != nil }) else { return [] }
         let active = Dictionary(uniqueKeysWithValues: plans.filter { $0.status == .active }.map { ($0.id, $0) })
         let ongoing = Set(runs.filter { $0.state == .running || $0.state == .paused }.map(\.planID))
         let today = opportunities.filter { $0.localDay == day }
-        var excluded = Set(today.map(\.planID)).union(hiddenPlanIDs)
+        var excluded = Set(today.map(\.planID)).union(hiddenPlanIDs).union(pendingPlanIDs)
         let starts = today.filter { $0.outcome == .started }.sorted {
             ($0.startedAt ?? $0.occurredAt, $0.planID) < ($1.startedAt ?? $1.occurredAt, $1.planID)
         }
