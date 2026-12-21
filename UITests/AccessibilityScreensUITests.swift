@@ -45,14 +45,8 @@ final class AccessibilityScreensUITests: HookHackUITestCase {
 
     @MainActor
     func testDarkAppearanceScreens() {
-        // 引数を渡さずに、端末の外観に従うかを確かめる。Info.plist で明るい表示に固定していると明るいまま。
-        XCUIDevice.shared.appearance = .dark
-        defer { XCUIDevice.shared.appearance = .light }
-        let system = launch(seed: "sample")
-        _ = element("today.date", in: system)
-        assertDark("system-dark-today")
-        system.terminate()
-
+        // 端末の外観に従うこと（Info.plist に明るい表示の固定が無いこと）は、CI の「Info.plist を確かめる」で見る。
+        // 試験から端末を暗い表示にする XCUIDevice.shared.appearance は、CI のシミュレータでは効かなかった（2026-12-21）。
         // 同じ画面を明るい表示でも撮り、明るさの判定が見分けられることを確かめる。
         let light = launch(seed: "sample", extra: ["-appearance", "light"])
         _ = element("today.date", in: light)

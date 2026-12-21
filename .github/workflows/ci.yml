@@ -121,6 +121,22 @@ jobs:
             CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= \
             2>&1 | tee build/logs/build.log | xcbeautify --renderer github-actions
 
+      - name: Info.plist を確かめる
+        run: |
+          # 外観は端末の設定に従う。明るい表示に固定する鍵が戻っていたら止める。アラームの許可の説明は本体にだけ置く。
+          APP="$(find build/DerivedData/Build/Products -maxdepth 2 -path '*iphonesimulator*' -name '*.app' ! -name '*-Runner.app' | head -n 1)"
+          echo "$APP"
+          test -n "$APP"
+          if /usr/libexec/PlistBuddy -c 'Print :UIUserInterfaceStyle' "$APP/Info.plist" >/dev/null 2>&1; then
+            echo "::error::本体の Info.plist に UIUserInterfaceStyle がある（暗い外観に従わない）"; exit 1
+          fi
+          /usr/libexec/PlistBuddy -c 'Print :NSAlarmKitUsageDescription' "$APP/Info.plist"
+          for EXT in "$APP"/PlugIns/*.appex; do
+            if /usr/libexec/PlistBuddy -c 'Print :UIUserInterfaceStyle' "$EXT/Info.plist" >/dev/null 2>&1; then
+              echo "::error::$(basename "$EXT") の Info.plist に UIUserInterfaceStyle がある"; exit 1
+            fi
+          done
+
       - name: コンパイルエラーをまとめる
         if: failure()
         run: |
