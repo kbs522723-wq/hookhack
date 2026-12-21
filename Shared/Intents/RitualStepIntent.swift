@@ -1,4 +1,7 @@
 import AppIntents
+#if !HOOK_WIDGET_EXTENSION
+import AlarmKit
+#endif
 import Foundation
 import HookHackCore
 import HookHackStore
@@ -35,7 +38,16 @@ struct RitualStepIntent: LiveActivityIntent {
         // 古い再開ボタンで、その後の別の休憩の知らせを取り消さない。
         if run?.state != .paused && (stepAction == .resume || stepAction == .complete || run?.currentStep == nil) {
             BreakReminder.cancel([RitualBreak.identifier(for: runID)])
+            #if HOOK_WIDGET_EXTENSION
             await BreakReminder.alarms?.cancel(for: runID)
+            #else
+            // アプリが閉じた状態から呼ばれ、まだ本体の処理が登録されていないときも、このアラームは消す。
+            if let alarms = BreakReminder.alarms {
+                await alarms.cancel(for: runID)
+            } else {
+                try? AlarmManager.shared.cancel(id: RitualBreak.alarmID(for: runID))
+            }
+            #endif
         }
         #if !HOOK_WIDGET_EXTENSION
         // LiveActivityIntent は本体のプロセスで実行される。更新を待つ間に画面で進んだ分も反映する。

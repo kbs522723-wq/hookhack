@@ -14,7 +14,7 @@ actor BreakAlarms: BreakAlarmHandling {
         case cancel(UUID)
     }
 
-    private static let key = "ritualBreakReservations"
+    private nonisolated static let key = "ritualBreakReservations"
     private let sample: Bool
     private let fake: LaunchSettings.FakeAlarms?
     private(set) var calls: [Call] = []
@@ -89,7 +89,7 @@ actor BreakAlarms: BreakAlarmHandling {
         }
     }
 
-    private static func presentation(for duration: RitualBreak) -> AlarmPresentation {
+    private nonisolated static func presentation(for duration: RitualBreak) -> AlarmPresentation {
         let title: LocalizedStringResource = switch duration {
         case .five: "休憩の5分が過ぎた"
         case .ten: "休憩の10分が過ぎた"
