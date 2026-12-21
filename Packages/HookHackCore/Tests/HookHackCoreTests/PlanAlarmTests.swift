@@ -115,9 +115,17 @@ private func wakePlan(_ id: String = "起床:見本", time: String = "07:00", da
     // 許可が無い間は OS に残る予約が鳴るか分からないので、控えを空にして通知に任せる。
     let existing = PlanAlarm.Reconciliation(plans: [plan], authorized: false, scheduled: [alarm.id],
                                             remaining: saved, now: .distantPast)
-    #expect(existing.cancellations.isEmpty && existing.additions.isEmpty)
+    // 再び許可されたとき、本体を開く前に古い予約と通知が重ならないよう、計画の予約も取り消す。
+    #expect(existing.cancellations == [alarm.id] && existing.additions.isEmpty)
     #expect(existing.remaining.isEmpty)
     #expect(existing.notices(notificationsAllowed: true)[plan.id]?.usesNotification == true)
+    // 許可が無いと一覧も読めない場合がある。そのときも控えを空にし、控えた ID の取り消しを試みる。
+    let unreadable = PlanAlarm.Reconciliation(plans: [plan], authorized: false, scheduled: nil,
+                                              remaining: saved, now: .distantPast)
+    #expect(unreadable.remaining.isEmpty && unreadable.additions.isEmpty)
+    #expect(unreadable.cancellations == [alarm.id])
+    #expect(unreadable.notices(notificationsAllowed: true)[plan.id]?.issue == .denied)
+    #expect(unreadable.notices(notificationsAllowed: true)[plan.id]?.usesNotification == true)
     var failed = PlanAlarm.Reconciliation(plans: [plan], authorized: true, scheduled: [],
                                           remaining: saved, now: .distantPast)
     #expect(failed.additions == [alarm])
@@ -126,6 +134,10 @@ private func wakePlan(_ id: String = "起床:見本", time: String = "07:00", da
     #expect(revoked.remaining.isEmpty)
     #expect(revoked.notices(notificationsAllowed: true)[plan.id]?.issue == .denied)
     #expect(revoked.notices(notificationsAllowed: true)[plan.id]?.usesNotification == true)
+    // 予約を頼む直前に控え、失敗したら外す。
+    failed.recordPending(alarm)
+    #expect(failed.remaining == [plan.id: [alarm.id]])
+    #expect(failed.additions.isEmpty)
     failed.recordSchedule(alarm, result: .failed)
     #expect(failed.remaining.isEmpty)
     #expect(failed.notices(notificationsAllowed: true)[plan.id]?.issue == .failed)

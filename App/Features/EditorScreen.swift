@@ -15,7 +15,6 @@ struct EditorScreen: View {
     @State private var expanded = false
     @State private var saving = false
     @State private var checkingAlarm = false
-    @State private var turnedAlarmOff = false
     @State private var rehearsal: PlanContent?
     @State private var error: String?
     @FocusState private var focused: Bool
@@ -52,12 +51,12 @@ struct EditorScreen: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button("閉じる") { dismiss() }.accessibilityIdentifier("editor.close")
+                Button("閉じる") { dismiss() }.disabled(checkingAlarm).accessibilityIdentifier("editor.close")
             }
             if step != .cue {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("前へ") { move(step == .summary ? .action : .cue) }
-                        .accessibilityIdentifier("editor.back")
+                        .disabled(saving || checkingAlarm).accessibilityIdentifier("editor.back")
                 }
             }
         }
@@ -65,9 +64,6 @@ struct EditorScreen: View {
             if model.settings.capture == "editor-summary" { step = .summary }
         }
         .operationAlert($error)
-        .onChange(of: draft.useAlarm) { before, after in
-            if before == true && after != true { turnedAlarmOff = true }
-        }
         .interactiveDismissDisabled(saving || checkingAlarm)
     }
 
@@ -241,9 +237,11 @@ struct EditorScreen: View {
         Task {
             defer { saving = false }
             do {
-                let backToNotifications = content.cue.kind == .time && (turnedAlarmOff || plan?.content.useAlarm == true)
+                // 時刻の通知を新しく使う保存では、頻度が同じでも通知の許可を確かめる（アラームや時刻以外から戻すとき）。
+                let before = plan?.content
+                let usedTimeNotifications = before.map { $0.cue.kind == .time && $0.reminder != .off && $0.useAlarm != true } ?? false
                 if content.reminder != .off, content.useAlarm != true,
-                   content.reminder != (plan?.content.reminder ?? .off) || backToNotifications {
+                   content.reminder != (before?.reminder ?? .off) || (content.cue.kind == .time && !usedTimeNotifications) {
                     let granted = try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
                     guard granted else {
                         error = "通知を使うには設定で許可してください。通知をオフにして保存することもできます。"

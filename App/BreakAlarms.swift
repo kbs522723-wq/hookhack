@@ -195,11 +195,12 @@ actor BreakAlarms: BreakAlarmHandling {
         let now = Date()
         var changes = PlanAlarm.Reconciliation(plans: plans, authorized: authorized, scheduled: scheduled,
             remaining: remaining, runs: runs, reservations: reservations, now: now)
+        // 許可が無いときは、一覧が読めなくても控えを空にし、控えた ID の取り消しを試みる。
+        applyCancellations(&changes)
         guard scheduled != nil else {
             notices = changes.notices(notificationsAllowed: notificationsAllowed)
             return
         }
-        applyCancellations(&changes)
         let paused = Set(runs.filter { $0.state == .paused }.map(\.id))
         reservations = reservations.filter { paused.contains($0.key) && $0.value.fire > now }
         for alarm in changes.additions {
@@ -208,6 +209,8 @@ actor BreakAlarms: BreakAlarmHandling {
                 changes.recordSchedule(alarm, result: .denied)
                 continue
             }
+            changes.recordPending(alarm)
+            remaining = changes.remaining
             do {
                 if sample {
                     calls.append(.schedulePlan(alarm))
@@ -231,6 +234,7 @@ actor BreakAlarms: BreakAlarmHandling {
             } catch {
                 guard version == replacement else { return }
                 changes.recordSchedule(alarm, result: isAuthorized() ? .failed : .denied)
+                remaining = changes.remaining
             }
         }
         notices = changes.notices(notificationsAllowed: notificationsAllowed)

@@ -48,6 +48,18 @@ public struct PlanAlarm: Equatable, Sendable {
             // 休止・保管中の計画には、選んだままでも状態を出さない。
             let targets = plans.compactMap(PlanAlarm.init)
             let selected = targets.map(\.planID)
+            guard authorized else {
+                // 許可が無い間は、OS に残る予約が鳴るか分からない。一覧が読めなくても控えを空にして通知に任せる。
+                // 再び許可されたとき、本体を開く前に古い予約と通知が重ならないよう、計画の予約も取り消しておく。
+                self.remaining = [:]
+                cancellations = scheduled.map {
+                    RitualBreak.alarmsToCancel(scheduled: $0, runs: runs, reservations: reservations, now: now)
+                } ?? Set(remaining.values.joined())
+                missing = []
+                targetPlanIDs = Set(selected)
+                for key in selected { issues[key] = .denied }
+                return
+            }
             guard let scheduled else {
                 self.remaining = remaining
                 cancellations = []
@@ -57,23 +69,15 @@ public struct PlanAlarm: Equatable, Sendable {
                 return
             }
             var stored = Self.confirmed(remaining, in: scheduled)
-            if authorized {
-                // 予約の直後に止まって控えを書けなかった分も、OS にあれば控える。通知と二重に鳴らさない。
-                for target in targets where scheduled.contains(target.id) {
-                    stored[target.planID, default: []].insert(target.id)
-                }
-            } else {
-                // 許可が無い間は、OS に残る予約が鳴るか分からない。何も鳴らないより通知で知らせる。
-                stored = [:]
+            // 控えを書く前に止まった予約も、OS にあれば控え直す。通知と二重に鳴らさない。
+            for target in targets where scheduled.contains(target.id) {
+                stored[target.planID, default: []].insert(target.id)
             }
             self.remaining = stored
             targetPlanIDs = Set(selected)
             cancellations = RitualBreak.alarmsToCancel(scheduled: scheduled, runs: runs,
                 reservations: reservations, now: now, keeping: Set(targets.map(\.id)))
-            missing = authorized ? targets.filter { !scheduled.contains($0.id) } : []
-            if !authorized {
-                for key in selected { issues[key] = .denied }
-            }
+            missing = targets.filter { !scheduled.contains($0.id) }
         }
 
         /// 全削除・置き換えだけは、一覧が読めなくても控えた ID で取り消しを試みる。
@@ -106,12 +110,22 @@ public struct PlanAlarm: Equatable, Sendable {
             missing.filter { remaining[$0.planID] == nil }
         }
 
+        /// 予約を頼む直前に控える。頼んだあとに止まっても、拡張が通知を重ねない。
+        public mutating func recordPending(_ alarm: PlanAlarm) {
+            remaining[alarm.planID, default: []].insert(alarm.id)
+        }
+
         public mutating func recordSchedule(_ alarm: PlanAlarm, result: ScheduleResult) {
             switch result {
             case .scheduled:
                 remaining[alarm.planID, default: []].insert(alarm.id)
+                return
             case .denied: issues[alarm.planID] = .denied
             case .failed: issues[alarm.planID] = .failed
+            }
+            // 予約できなかった分の控えを外し、通知で知らせられるようにする。
+            if let rest = remaining[alarm.planID]?.subtracting([alarm.id]) {
+                remaining[alarm.planID] = rest.isEmpty ? nil : rest
             }
         }
 

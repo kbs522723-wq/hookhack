@@ -143,7 +143,8 @@ private struct PlanAlarmOptions: View {
             if denied && draft.reminder == .every {
                 PlanAlarmMessage(issue: .denied, usesNotification: false)
                     .accessibilityIdentifier("editor.alarm.denied")
-            } else if let planID, let notice = model.planAlarmNotices[planID] {
+            } else if draft.reminder == .every, draft.useAlarm == true,
+                      let planID, let notice = model.planAlarmNotices[planID] {
                 PlanAlarmMessage(issue: notice.issue, usesNotification: notice.usesNotification)
             }
         }
