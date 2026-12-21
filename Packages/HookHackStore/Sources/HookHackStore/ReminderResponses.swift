@@ -34,7 +34,7 @@ extension HookStore {
         }
     }
 
-    public func pendingDeferrals(at date: Date) throws -> [PlannedNotification] {
+    public func pendingDeferrals(at date: Date, remaining: PlanAlarm.Remaining = [:]) throws -> [PlannedNotification] {
         let rows = try db.records(ReminderDeferral.self, """
             WHERE fire_at > ?
             AND NOT EXISTS (SELECT 1 FROM opportunity o WHERE o.plan_id = reminder_deferral.plan_id
@@ -46,7 +46,7 @@ extension HookStore {
         let recorded = try opportunities(in: day...day).filter { $0.outcome != .unknown }
         let slots = rows.map { PlannedNotification(planID: $0.planID, day: $0.day, date: $0.fire, deferred: true) }
         return try NotificationSchedule.eligibleDeferrals(slots, plans: plans(status: .active), recordedToday: Set(recorded.map(\.planID)),
-                                                          today: day, now: date, calendar: calendar)
+                                                          today: day, now: date, calendar: calendar, remaining: remaining)
     }
 
     @discardableResult

@@ -80,7 +80,7 @@ struct ReviewCard: View {
                 }
                 .accessibilityHint("計画の該当する項目を編集")
                 .accessibilityIdentifier("review.finding.\(plan.id)")
-                if plan.status == .active, plan.content.reminder != .off,
+                if plan.status == .active, plan.content.reminder != .off, plan.content.useAlarm != true,
                    finding == .reminderDependent || finding == .stableStarts {
                     ReviewReminderTrial(review: review)
                 }

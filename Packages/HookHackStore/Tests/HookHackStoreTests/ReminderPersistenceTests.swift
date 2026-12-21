@@ -15,6 +15,39 @@ private var reminderPlan: PlanContent {
                 firstAction: "本を開く", reminder: .every)
 }
 
+@Test func planAlarmNormalizesWritesAndFiltersPendingDeferralsWithoutDeletingThem() async throws {
+    let db = try HookStore(inMemory: utc)
+    var content = reminderPlan
+    content.useAlarm = true
+    content.reminder = .thinned
+    let created = try await db.createPlan(content, at: monday)
+    #expect(created.content.useAlarm == nil)
+    let day = try #require(LocalDay(monday, calendar: utc))
+    let accepted = try await db.respond(to: .later, planID: created.id, notificationDay: day,
+                                        isDeferredNotification: false, at: monday, operationID: "later")
+    #expect(accepted)
+    content.reminder = .every
+    let saved = try await db.editPlan(id: created.id, content: content, at: monday + 1)
+    let alarm = try #require(PlanAlarm(saved))
+    let revision = try await db.planRevision(planID: saved.id, revision: saved.revision)
+    #expect(revision?.version.content.useAlarm == true)
+    let remaining: PlanAlarm.Remaining = [saved.id: [alarm.id]]
+    let hidden = try await db.pendingDeferrals(at: monday + 2, remaining: remaining)
+    #expect(hidden.isEmpty)
+
+    let data = try await db.exportJSON()
+    let reopened = try HookStore(inMemory: utc)
+    let counts = try await reopened.replaceFromJSON(data)
+    let restored = try await reopened.plan(id: saved.id)
+    #expect(restored == saved && counts.deferrals == 1)
+    content.reminder = .thinned
+    let edited = try await reopened.editPlan(id: saved.id, content: content, at: monday + 3)
+    #expect(edited.content.useAlarm == nil)
+    let stillHidden = try await reopened.pendingDeferrals(at: monday + 4, remaining: remaining)
+    let visible = try await reopened.pendingDeferrals(at: monday + 4)
+    #expect(stillHidden.isEmpty && visible.map(\.planID) == [saved.id])
+}
+
 @Test func reminderTrialSurvivesRevisionAndArchiveWithoutReschedulingLater() async throws {
     let db = try HookStore(inMemory: utc)
     let plan = try await db.createPlan(reminderPlan, at: monday)

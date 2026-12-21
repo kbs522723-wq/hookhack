@@ -30,10 +30,9 @@ public enum ReminderDecision: Equatable, Sendable {
 
 extension NotificationSchedule {
     public static func eligibleDeferrals(_ slots: [PlannedNotification], plans: [Plan], recordedToday: Set<String>,
-                                         today: LocalDay, now: Date, calendar: Calendar) -> [PlannedNotification] {
-        let enabled = Set(plans.filter {
-            $0.status == .active && $0.content.cue.kind == .time && $0.content.reminder != .off
-        }.map(\.id))
+                                         today: LocalDay, now: Date, calendar: Calendar,
+                                         remaining: PlanAlarm.Remaining = [:]) -> [PlannedNotification] {
+        let enabled = Set(plans.filter { Self.enabled($0, remaining: remaining) }.map(\.id))
         return slots.filter { slot in
             guard slot.date > now, enabled.contains(slot.planID) else { return false }
             let dueToday = slot.day == today || LocalDay(slot.date, calendar: calendar) == today

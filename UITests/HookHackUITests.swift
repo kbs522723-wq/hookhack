@@ -223,6 +223,59 @@ final class HookHackUITests: HookHackUITestCase {
     }
 
     @MainActor
+    private func openBedtimeReminder(in app: XCUIApplication) {
+        scrollTo("detail.edit", inside: "detail.scroll", in: app).tap()
+        _ = element("editor.cue", in: app)
+        tap("editor.next", in: app)
+        _ = element("editor.action", in: app)
+        tap("editor.next", in: app)
+        _ = element("editor.summary", in: app)
+        let options = element("editor.options", in: app)
+        options.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        _ = scrollTo("editor.reminder.every", inside: "editor.scroll", in: app)
+    }
+
+    @MainActor
+    private func editBedtimeWithAlarmPermission(_ permission: String) -> XCUIApplication {
+        let app = launch(seed: "sample", extra: ["-fakeAlarms", permission])
+        tap("tab.plans", in: app)
+        let bedtime = app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "plans.detail.", "寝る準備"
+        )).firstMatch
+        XCTAssertTrue(bedtime.waitForExistence(timeout: 30))
+        bedtime.tap()
+        openBedtimeReminder(in: app)
+        tap("editor.reminder.every", in: app)
+        let toggle = scrollTo("editor.alarm", inside: "editor.scroll", in: app)
+        XCTAssertEqual(toggle.value as? String, "0")
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        return app
+    }
+
+    @MainActor
+    func testPlanAlarmStaysOnAfterSavingAndHidesForThinnedReminders() {
+        let app = editBedtimeWithAlarmPermission("authorized")
+        waitForLabel("今日の記録があっても鳴る", on: element("editor.alarm.recorded", in: app))
+        let save = scrollTo("editor.save", inside: "editor.scroll", in: app)
+        save.tap()
+        wait(for: [expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: save)], timeout: 20)
+        openBedtimeReminder(in: app)
+        let toggle = scrollTo("editor.alarm", inside: "editor.scroll", in: app)
+        XCTAssertEqual(toggle.value as? String, "1")
+        scrollTo("editor.reminder.thinned", inside: "editor.scroll", in: app).tap()
+        waitForLabel("間引くときは通知で知らせる", on: element("editor.alarm.thinned", in: app))
+        XCTAssertFalse(toggle.exists)
+    }
+
+    @MainActor
+    func testPlanAlarmTurnsOffAndExplainsWhenPermissionIsDenied() {
+        let app = editBedtimeWithAlarmPermission("denied")
+        waitForLabel("アラームは許可されていない。iPhoneの設定で変更できる",
+                     on: element("editor.alarm.denied", in: app))
+        XCTAssertEqual(element("editor.alarm", in: app).value as? String, "0")
+    }
+
+    @MainActor
     func testMorningWorkTemplateFillsCueFromPlans() {
         let app = launch(seed: "empty")
         tap("tab.plans", in: app)

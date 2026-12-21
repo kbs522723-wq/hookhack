@@ -17,6 +17,7 @@ public struct PlanContent: Codable, Equatable, Sendable {
     public var strategies: [ReplaceStrategy]
     public var steps: [RitualStep]
     public var reminder: ReminderMode
+    public var useAlarm: Bool?
     public var reminderTrial: ReminderTrial?
     public var nextPlanID: String?
 
@@ -24,7 +25,8 @@ public struct PlanContent: Codable, Equatable, Sendable {
                 miniAction: String? = nil, fallbackCue: String? = nil, environment: [String] = [],
                 enjoyment: String? = nil, unit: String? = nil, oldBehavior: String? = nil,
                 relief: String? = nil, strategies: [ReplaceStrategy] = [], steps: [RitualStep] = [],
-                reminder: ReminderMode = .off, reminderTrial: ReminderTrial? = nil, nextPlanID: String? = nil) {
+                reminder: ReminderMode = .off, useAlarm: Bool? = nil,
+                reminderTrial: ReminderTrial? = nil, nextPlanID: String? = nil) {
         self.title = title
         self.kind = kind
         self.cue = cue
@@ -39,6 +41,7 @@ public struct PlanContent: Codable, Equatable, Sendable {
         self.strategies = strategies
         self.steps = steps
         self.reminder = reminder
+        self.useAlarm = useAlarm
         self.reminderTrial = reminderTrial
         self.nextPlanID = nextPlanID
     }
@@ -60,9 +63,16 @@ public struct PlanContent: Codable, Equatable, Sendable {
             strategies: try fields.decodeIfPresent([ReplaceStrategy].self, forKey: .strategies) ?? [],
             steps: try fields.decodeIfPresent([RitualStep].self, forKey: .steps) ?? [],
             reminder: try fields.decodeIfPresent(ReminderMode.self, forKey: .reminder) ?? .off,
+            useAlarm: try? fields.decodeIfPresent(Bool.self, forKey: .useAlarm),
             // 試しの記録が読めなくても、計画は読めるようにする。通知はオフのまま残る。
             reminderTrial: (try? fields.decodeIfPresent(ReminderTrial.self, forKey: .reminderTrial)) ?? nil,
             nextPlanID: try fields.decodeIfPresent(String.self, forKey: .nextPlanID)
         )
+    }
+
+    public func normalizingAlarm() -> Self {
+        var saved = self
+        if cue.kind != .time || reminder != .every { saved.useAlarm = nil }
+        return saved
     }
 }

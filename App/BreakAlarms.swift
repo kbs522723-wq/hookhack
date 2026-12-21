@@ -5,12 +5,13 @@ import HookHackCore
 import HookHackStore
 import SwiftUI
 
-private nonisolated struct BreakAlarmMetadata: AlarmMetadata {}
+private nonisolated struct HookAlarmMetadata: AlarmMetadata {}
 
-/// 休憩のアラームはこの端末だけで扱う。予約 ID は保存せず、実行 ID から毎回求める。
+/// 休憩と計画のアラームは同じ OS の一覧で照合する。
 actor BreakAlarms: BreakAlarmHandling {
     enum Call: Sendable {
         case schedule(UUID, Date)
+        case schedulePlan(PlanAlarm)
         case cancel(UUID)
     }
 
@@ -19,6 +20,14 @@ actor BreakAlarms: BreakAlarmHandling {
     private let fake: LaunchSettings.FakeAlarms?
     private(set) var calls: [Call] = []
     private var fakeIDs: Set<UUID> = []
+    private var replacement = 0
+    private(set) var notices: [String: PlanAlarm.Notice] = [:]
+    private var remaining: PlanAlarm.Remaining {
+        didSet {
+            guard !sample, remaining != oldValue, let data = try? JSONEncoder().encode(remaining) else { return }
+            HookEnvironment.defaults.set(data, forKey: PlanAlarmStore.key)
+        }
+    }
     private var reservations: [String: RitualBreak.Reservation] {
         didSet {
             guard !sample, reservations != oldValue else { return }
@@ -29,6 +38,7 @@ actor BreakAlarms: BreakAlarmHandling {
     init(settings: LaunchSettings) {
         sample = settings.seed != nil
         fake = settings.fakeAlarms
+        remaining = settings.seed == nil ? PlanAlarmStore.read() : [:]
         if settings.seed == nil, let data = HookEnvironment.defaults.data(forKey: Self.key),
            let saved = try? JSONDecoder().decode([String: RitualBreak.Reservation].self, from: data) {
             reservations = saved
@@ -70,12 +80,12 @@ actor BreakAlarms: BreakAlarmHandling {
         // schedule が戻る前にも、記録の変更で照合が走る。
         reservations[runID] = item
         do {
-            let attributes = AlarmAttributes(presentation: Self.presentation(for: item.minutes),
-                                             metadata: BreakAlarmMetadata(), tintColor: Ink.accent)
-            let configuration = AlarmManager.AlarmConfiguration<BreakAlarmMetadata>.alarm(
-                schedule: .fixed(item.fire), attributes: attributes, stopIntent: nil,
-                secondaryIntent: nil, sound: .default)
-            _ = try await AlarmManager.shared.schedule(id: id, configuration: configuration)
+            let title: LocalizedStringResource = switch item.minutes {
+            case .five: "休憩の5分が過ぎた"
+            case .ten: "休憩の10分が過ぎた"
+            case .fifteen: "休憩の15分が過ぎた"
+            }
+            try await Self.schedule(id: id, at: .fixed(item.fire), title: title)
             // 予約待ちの間に再開・全削除された場合は、遅れて登録された分も消す。
             guard reservations[runID] == item else {
                 if reservations[runID] == nil { try? cancel(id: id) }
@@ -89,12 +99,8 @@ actor BreakAlarms: BreakAlarmHandling {
         }
     }
 
-    private nonisolated static func presentation(for duration: RitualBreak) -> AlarmPresentation {
-        let title: LocalizedStringResource = switch duration {
-        case .five: "休憩の5分が過ぎた"
-        case .ten: "休憩の10分が過ぎた"
-        case .fifteen: "休憩の15分が過ぎた"
-        }
+    private nonisolated static func schedule(id: UUID, at schedule: Alarm.Schedule,
+                                             title: LocalizedStringResource) async throws {
         let alert: AlarmPresentation.Alert
         if #available(iOS 26.1, *) {
             alert = AlarmPresentation.Alert(title: title, secondaryButton: nil, secondaryButtonBehavior: nil)
@@ -103,7 +109,18 @@ actor BreakAlarms: BreakAlarmHandling {
             alert = AlarmPresentation.Alert(title: title, stopButton: stop, secondaryButton: nil,
                                             secondaryButtonBehavior: nil)
         }
-        return AlarmPresentation(alert: alert)
+        let attributes = AlarmAttributes(presentation: AlarmPresentation(alert: alert),
+                                         metadata: HookAlarmMetadata(), tintColor: Ink.accent)
+        let configuration = AlarmManager.AlarmConfiguration<HookAlarmMetadata>.alarm(
+            schedule: schedule, attributes: attributes, stopIntent: nil, secondaryIntent: nil, sound: .default)
+        _ = try await AlarmManager.shared.schedule(id: id, configuration: configuration)
+    }
+
+    private nonisolated static func schedulePlan(_ alarm: PlanAlarm) async throws {
+        let days: [Locale.Weekday] = [.monday, .tuesday, .wednesday, .thursday, .friday, .saturday, .sunday]
+        let time = Alarm.Schedule.Relative.Time(hour: alarm.hour, minute: alarm.minute)
+        let schedule = Alarm.Schedule.relative(.init(time: time, repeats: .weekly(alarm.weekdays.map { days[$0 - 1] })))
+        try await Self.schedule(id: alarm.id, at: schedule, title: "計画の時刻")
     }
 
     private func scheduledIDs() -> Set<UUID>? {
@@ -140,14 +157,30 @@ actor BreakAlarms: BreakAlarmHandling {
     }
 
     func cancelAll() {
-        // 明示的な全削除・置き換えでは、一覧が読めなくても端末に控えた分を取り消せる。
-        var ids = Set(reservations.keys.map { RitualBreak.alarmID(for: $0) })
-        if let scheduled = scheduledIDs() { ids.formUnion(scheduled) }
+        replacement += 1
+        let ids = Set(reservations.keys.map { RitualBreak.alarmID(for: $0) })
+        var changes = PlanAlarm.Reconciliation(replacing: remaining, scheduled: scheduledIDs(), breakIDs: ids)
         reservations.removeAll()
-        for id in ids { try? cancel(id: id) }
+        applyCancellations(&changes)
+        notices = changes.notices(notificationsAllowed: false)
     }
 
-    func reconcile(_ store: HookStore) async {
+    private func applyCancellations(_ changes: inout PlanAlarm.Reconciliation) {
+        remaining = changes.remaining
+        for id in changes.cancellations {
+            do {
+                try cancel(id: id)
+                changes.recordCancellation(id, succeeded: true)
+                remaining = changes.remaining
+            } catch {
+                changes.recordCancellation(id, succeeded: false)
+            }
+        }
+    }
+
+    func reconcile(_ store: HookStore, notificationsAllowed: Bool) async {
+        let version = replacement
+        guard let plans = try? await store.plans() else { return }
         // 通知の照合を待つ間にも選び直せるので、ここで実行を読み直す。
         var before: [String: RitualBreak.Reservation]
         var runs: [RitualRun]
@@ -156,12 +189,50 @@ actor BreakAlarms: BreakAlarmHandling {
             guard let latest = try? await store.ongoingRuns() else { return }
             runs = latest
         } while before != reservations
-        guard let scheduled = scheduledIDs() else { return }
+        guard version == replacement else { return }
+        let authorized = isAuthorized()
+        let scheduled = scheduledIDs()
         let now = Date()
-        let remove = RitualBreak.alarmsToCancel(scheduled: scheduled, runs: runs,
-                                                reservations: reservations, now: now)
-        for id in remove { try? cancel(id: id) }
+        var changes = PlanAlarm.Reconciliation(plans: plans, authorized: authorized, scheduled: scheduled,
+            remaining: remaining, runs: runs, reservations: reservations, now: now)
+        guard scheduled != nil else {
+            notices = changes.notices(notificationsAllowed: notificationsAllowed)
+            return
+        }
+        applyCancellations(&changes)
         let paused = Set(runs.filter { $0.state == .paused }.map(\.id))
         reservations = reservations.filter { paused.contains($0.key) && $0.value.fire > now }
+        for alarm in changes.additions {
+            // 先の予約を待つ間に設定で許可が取り消される場合がある。
+            guard isAuthorized() else {
+                changes.recordSchedule(alarm, result: .denied)
+                continue
+            }
+            do {
+                if sample {
+                    calls.append(.schedulePlan(alarm))
+                    fakeIDs.insert(alarm.id)
+                } else {
+                    try await Self.schedulePlan(alarm)
+                }
+                // OS の応答待ちに全削除・置き換えが済んだ場合は、遅れて成功した分だけを消す。
+                guard version == replacement else {
+                    var late = PlanAlarm.Reconciliation(replacing: remaining, scheduled: nil, breakIDs: [])
+                    late.recordSchedule(alarm, result: .scheduled)
+                    remaining = late.remaining
+                    if (try? cancel(id: alarm.id)) != nil {
+                        late.recordCancellation(alarm.id, succeeded: true)
+                        remaining = late.remaining
+                    }
+                    return
+                }
+                changes.recordSchedule(alarm, result: .scheduled)
+                remaining = changes.remaining
+            } catch {
+                guard version == replacement else { return }
+                changes.recordSchedule(alarm, result: isAuthorized() ? .failed : .denied)
+            }
+        }
+        notices = changes.notices(notificationsAllowed: notificationsAllowed)
     }
 }

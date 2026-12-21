@@ -10,6 +10,7 @@ import WidgetKit
 final class AppModel {
     let settings: LaunchSettings
     let breakAlarms: BreakAlarms
+    private(set) var planAlarmNotices: [String: PlanAlarm.Notice] = [:]
     let activities = RitualActivities()
     private(set) var store: HookStore?
     private(set) var data: StoreSnapshot?
@@ -152,13 +153,20 @@ final class AppModel {
     }
 
     func refreshHooks(openingRitual runID: String? = nil) async {
-        guard settings.seed == nil, let store else { return }
+        guard let store else { return }
+        if settings.seed != nil {
+            if settings.fakeAlarms != nil {
+                await breakAlarms.reconcile(store, notificationsAllowed: false)
+            }
+            return
+        }
         // 設定の変更や、画面に戻ったときの読み直しは write を通らない。ここでも待ってもらう。
         let grace = BackgroundGrace("hook.refresh")
         defer { grace.end() }
         WidgetCenter.shared.reloadAllTimelines()
         if let data { await activities.refresh(data, opening: runID) }
         await ReminderScheduler.shared.refresh(store)
+        planAlarmNotices = await breakAlarms.notices
     }
 
     func requestRetry() {

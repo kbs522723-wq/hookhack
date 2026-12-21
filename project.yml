@@ -55,7 +55,7 @@ targets:
         CFBundleDisplayName: フックハック
         HookHackAppGroup: "$(HOOKHACK_APP_GROUP)"
         NSSupportsLiveActivities: true
-        NSAlarmKitUsageDescription: 休憩の終わりに、集中モード中や消音時もアラームを鳴らします。
+        NSAlarmKitUsageDescription: 選んだ計画の時刻や休憩の終わりに、集中モード中や消音時もアラームを鳴らします。
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         ITSAppUsesNonExemptEncryption: false

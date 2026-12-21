@@ -3,6 +3,8 @@ import HookHackCore
 
 struct EditorOptions: View {
     @Binding var draft: PlanContent
+    var planID: String? = nil
+    var checkingAlarm: Binding<Bool> = .constant(false)
     private let weekdayNames = ["月", "火", "水", "木", "金", "土", "日"]
 
     var body: some View {
@@ -79,11 +81,14 @@ struct EditorOptions: View {
 
     private var reminder: some View {
         VStack(alignment: .leading, spacing: Space.small) {
-            Text("通知").font(.headline)
+            Text(draft.cue.kind == .time ? "時刻の知らせ" : "通知").font(.headline)
             AdaptiveActions {
                 reminderChoice("オフ", .off)
                 reminderChoice("毎回", .every)
                 reminderChoice("間引く", .thinned)
+            }
+            if draft.cue.kind == .time, draft.reminder != .off {
+                PlanAlarmOptions(draft: $draft, checking: checkingAlarm, planID: planID)
             }
         }
         .accessibilityElement(children: .contain)
@@ -105,6 +110,77 @@ struct EditorOptions: View {
                 .background(Ink.mutedSurface, in: .rect(cornerRadius: Radius.button))
                 .accessibilityIdentifier("editor.environment")
         }
+    }
+}
+
+private struct PlanAlarmOptions: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Binding var draft: PlanContent
+    @Binding var checking: Bool
+    let planID: String?
+    @State private var denied = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.tiny) {
+            if draft.reminder == .every {
+                Toggle("アラームで鳴らす", isOn: Binding(
+                    get: { checking || draft.useAlarm == true }, set: { choose($0) }
+                ))
+                .frame(minHeight: Space.hit).skeletonInk().accessibilityIdentifier("editor.alarm")
+                Text("集中モード中や消音時も鳴る")
+                    .font(.subheadline).foregroundStyle(Ink.sub(contrast)).skeletonInk()
+                if draft.useAlarm == true {
+                    Text("今日の記録があっても鳴る")
+                        .font(.subheadline).foregroundStyle(Ink.sub(contrast)).skeletonInk()
+                        .accessibilityIdentifier("editor.alarm.recorded")
+                }
+            } else {
+                Text("間引くときは通知で知らせる")
+                    .font(.subheadline).foregroundStyle(Ink.sub(contrast)).skeletonInk()
+                    .accessibilityIdentifier("editor.alarm.thinned")
+            }
+            if denied && draft.reminder == .every {
+                PlanAlarmMessage(issue: .denied, usesNotification: false)
+                    .accessibilityIdentifier("editor.alarm.denied")
+            } else if let planID, let notice = model.planAlarmNotices[planID] {
+                PlanAlarmMessage(issue: notice.issue, usesNotification: notice.usesNotification)
+            }
+        }
+    }
+
+    private func choose(_ enabled: Bool) {
+        denied = false
+        guard enabled else { draft.useAlarm = false; return }
+        checking = true
+        Task {
+            let allowed = await model.breakAlarms.authorize()
+            draft.useAlarm = allowed
+            denied = !allowed
+            checking = false
+        }
+    }
+}
+
+struct PlanAlarmMessage: View {
+    let issue: PlanAlarm.Issue
+    let usesNotification: Bool
+
+    private var message: String {
+        switch issue {
+        case .denied: "アラームは許可されていない。iPhoneの設定で変更できる"
+        case .failed: "アラームを予約できなかった"
+        case .unconfirmed: "アラームの予約を確認できなかった"
+        case .previous: "前のアラームが残っている可能性がある"
+        }
+    }
+
+    var body: some View {
+        Group {
+            Text(message).skeletonInk()
+            if usesNotification { Text("今は通知で知らせる").skeletonInk() }
+        }
+        .font(.subheadline)
     }
 }
 

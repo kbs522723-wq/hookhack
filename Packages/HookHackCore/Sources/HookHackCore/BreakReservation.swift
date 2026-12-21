@@ -33,15 +33,19 @@ extension RitualBreak {
 
     public static func alarmID(for runID: String) -> UUID {
         if let id = UUID(uuidString: runID) { return id }
+        return stableAlarmID(namespace: "hook.break", value: runID)
+    }
+
+    static func stableAlarmID(namespace: String, value: String) -> UUID {
         // 読み込んだ実行の ID は任意の文字列。起動ごとに変わる hashValue は使わない。
         // FNV-1a の入力を分け、上位・下位各 64 ビットを固定のバイト順で並べる。
         func hash(_ prefix: String) -> UInt64 {
-            (prefix + runID).utf8.reduce(14_695_981_039_346_656_037) {
+            (prefix + value).utf8.reduce(14_695_981_039_346_656_037) {
                 ($0 ^ UInt64($1)) &* 1_099_511_628_211
             }
         }
-        let high = hash("hook.break.high.")
-        let low = hash("hook.break.low.")
+        let high = hash("\(namespace).high.")
+        let low = hash("\(namespace).low.")
         func byte(_ value: UInt64, _ shift: Int) -> UInt8 { UInt8(truncatingIfNeeded: value >> shift) }
         return UUID(uuid: (
             byte(high, 56), byte(high, 48), byte(high, 40), byte(high, 32),
@@ -53,13 +57,14 @@ extension RitualBreak {
 
     /// nil は一覧の取得失敗。読み取れなかった予約には触れない。
     public static func alarmsToCancel(scheduled: Set<UUID>?, runs: [RitualRun],
-                                      reservations: [String: Reservation], now: Date) -> Set<UUID> {
+                                      reservations: [String: Reservation], now: Date,
+                                      keeping planAlarms: Set<UUID> = []) -> Set<UUID> {
         guard let scheduled else { return [] }
         let kept = runs.compactMap { run -> UUID? in
             guard run.state == .paused, let item = reservations[run.id],
                   item.useAlarm == true, item.fire > now else { return nil }
             return alarmID(for: run.id)
         }
-        return scheduled.subtracting(kept)
+        return scheduled.subtracting(kept).subtracting(planAlarms)
     }
 }

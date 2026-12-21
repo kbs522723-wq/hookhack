@@ -46,7 +46,7 @@ extension PlanContent {
         var updated = self
         switch action {
         case .start:
-            guard reminderTrial == nil,
+            guard useAlarm != true, reminderTrial == nil,
                   let trial = ReminderTrial(startedOn: today, previousReminder: reminder) else { return nil }
             updated.reminder = .off
             updated.reminderTrial = trial

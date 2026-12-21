@@ -31,8 +31,21 @@ public struct PlannedNotification: Equatable, Sendable {
 public enum NotificationSchedule {
     public static let limit = 60
 
+    static func time(_ text: String?) -> (hour: Int, minute: Int)? {
+        let parts = text?.split(separator: ":", omittingEmptySubsequences: false) ?? []
+        guard parts.count == 2, let hour = Int(parts[0]), let minute = Int(parts[1]),
+              (0..<24).contains(hour), (0..<60).contains(minute) else { return nil }
+        return (hour, minute)
+    }
+
+    // 選択を通知に戻しても、前のアラームが残る間は「あとで」も予約しない。
+    static func enabled(_ plan: Plan, remaining: PlanAlarm.Remaining) -> Bool {
+        plan.status == .active && plan.content.cue.kind == .time && plan.content.reminder != .off &&
+            remaining[plan.id, default: []].isEmpty
+    }
+
     public static func upcoming(plans: [Plan], recordedToday: Set<String>, now: Date,
-                                calendar: Calendar) -> [PlannedNotification] {
+                                calendar: Calendar, remaining: PlanAlarm.Remaining = [:]) -> [PlannedNotification] {
         var local = Calendar(identifier: .gregorian)
         local.timeZone = calendar.timeZone
         let start = local.startOfDay(for: now)
@@ -46,10 +59,8 @@ public enum NotificationSchedule {
             }
         }
         var result: [PlannedNotification] = []
-        for plan in plans where plan.status == .active && plan.content.cue.kind == .time && plan.content.reminder != .off {
-            let parts = plan.content.cue.time?.split(separator: ":", omittingEmptySubsequences: false) ?? []
-            guard parts.count == 2, let hour = Int(parts[0]), let minute = Int(parts[1]),
-                  (0..<24).contains(hour), (0..<60).contains(minute) else { continue }
+        for plan in plans where enabled(plan, remaining: remaining) {
+            guard let (hour, minute) = time(plan.content.cue.time) else { continue }
             for week in weeks {
                 let scheduled = Schedule.days(for: plan, in: week, calendar: local)
                 let days = Schedule.notificationDays(for: plan.id, mode: plan.content.reminder,

@@ -25,7 +25,7 @@ nonisolated enum HookRecipe: String, CaseIterable, Hashable {
         case .widget: "ホーム画面とロック画面"
         case .control: "コントロールセンター・アクションボタン"
         case .siri: "Siri・Spotlight・ショートカット"
-        case .time: "時刻の通知"
+        case .time: "時刻の知らせ"
         case .live: "実行中の儀式"
         case .appOpened: "動画やSNSを開いた"
         case .grayscale: "開いたら画面を白黒にする"
@@ -39,7 +39,7 @@ nonisolated enum HookRecipe: String, CaseIterable, Hashable {
         case .workout: "運動を終えた"
         case .incoming: "特定の通知が届いた"
         case .screenTime: "選んだアプリの制限"
-        case .nativeSensors: "アプリ内のアラーム・場所・NFC"
+        case .nativeSensors: "アプリ内の場所・NFC"
         }
     }
 
@@ -96,7 +96,8 @@ nonisolated enum HookRecipe: String, CaseIterable, Hashable {
         case .siri: return ["Shortcutsでフックハックの操作を探す", "「\(action)」の計画を選んで保存する",
                             "Siriに名前を伝えるか、Spotlightで探す"]
         case .time: return ["計画の編集で、きっかけの種類を「時刻」にして時刻を入力する",
-                            "通知を「毎回」または「間引く」にして、通知を許可する"]
+                            "通知で知らせるなら「毎回」か「間引く」を選び、通知を許可する",
+                            "アラームで鳴らすなら「毎回」を選び、「アラームで鳴らす」をオンにしてアラームを許可する"]
         case .live: return ["儀式を始める", "ロック画面で今の手順と残り時間を見る"]
         case .grayscale:
             return [
@@ -122,7 +123,7 @@ nonisolated enum HookRecipe: String, CaseIterable, Hashable {
         case .widget: return "画面の編集からウィジェットを取り除く。"
         case .control: return "コントロールを取り除くか、アクションボタンの割り当てを変える。"
         case .siri: return "Shortcutsで作成したショートカットを削除する。"
-        case .time: return "計画の編集で通知を「オフ」にする。"
+        case .time: return "計画の編集で「時刻の知らせ」を「オフ」にする。"
         case .live: return "儀式を終えるか、設定でライブアクティビティをオフにする。"
         case .grayscale: return "2つのオートメーションを削除し、カラーフィルタをオフにする。"
         case .chargeElsewhere: return "充電器を元の場所に戻す。"

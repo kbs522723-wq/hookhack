@@ -25,7 +25,17 @@ nonisolated enum HookReminder {
 // 本体の起動時にだけ登録する。拡張にはアラームの実装を含めない。
 nonisolated protocol BreakAlarmHandling: Sendable {
     func cancel(for runID: String) async
-    func reconcile(_ store: HookStore) async
+    func reconcile(_ store: HookStore, notificationsAllowed: Bool) async
+}
+
+// 拡張は本体が控えた ID を読むだけで、AlarmKit を呼ばない。
+nonisolated enum PlanAlarmStore {
+    static let key = "planAlarmReservations"
+
+    static func read() -> PlanAlarm.Remaining {
+        guard let data = HookEnvironment.defaults.data(forKey: key) else { return [:] }
+        return (try? JSONDecoder().decode(PlanAlarm.Remaining.self, from: data)) ?? [:]
+    }
 }
 
 // 休憩の予約は計画の通知の再計算では作り直さない。
@@ -174,17 +184,20 @@ actor ReminderScheduler {
         let paused = Set(daily.ongoingRuns.filter { $0.state == .paused }.map { RitualBreak.identifier(for: $0.id) })
         let kept = status == .denied ? Set<String>() : paused
         BreakReminder.cancel(delivered.union(breaks.keys).subtracting(kept))
-        await BreakReminder.alarms?.reconcile(db)
+        #if !HOOK_WIDGET_EXTENSION
+        await BreakReminder.alarms?.reconcile(db, notificationsAllowed: authorized)
+        #endif
+        let remaining = PlanAlarmStore.read()
         let pendingBreaks = kept.intersection(breaks.keys).count
         let byID = Dictionary(uniqueKeysWithValues: daily.activePlans.map { ($0.id, $0) })
         let recorded = recordedPlans(daily)
         let slots = NotificationSchedule.upcoming(plans: daily.activePlans, recordedToday: recorded,
-                                                  now: now, calendar: calendar)
+                                                  now: now, calendar: calendar, remaining: remaining)
         let pending = await ReminderRequest.pending()
         let showName = HookEnvironment.defaults.bool(forKey: HookEnvironment.lockTitleKey)
         let legacy = ReminderRequest.legacyDeferrals(in: pending, at: now)
         if !legacy.isEmpty { try await db.adoptPendingDeferrals(legacy) }
-        let deferrals = try await db.pendingDeferrals(at: now)
+        let deferrals = try await db.pendingDeferrals(at: now, remaining: remaining)
         let reservations = NotificationSchedule.reservations(regular: slots, deferred: deferrals, pendingBreaks: pendingBreaks)
         let desired = reservations.compactMap { slot -> ReminderRequest? in
             guard let plan = byID[slot.planID] else { return nil }
@@ -200,8 +213,9 @@ actor ReminderScheduler {
 
         // 別プロセスが予約中に記録・計画を変えた場合は、新しい状態で差分を取り直す。
         let latest = try await db.today(at: .now)
-        let latestDeferrals = try await db.pendingDeferrals(at: .now)
+        let latestDeferrals = try await db.pendingDeferrals(at: .now, remaining: remaining)
         if latest.ongoingRuns != daily.ongoingRuns || latestDeferrals != deferrals || latest.day != daily.day ||
+            PlanAlarmStore.read() != remaining ||
             latest.activePlans != daily.activePlans || recordedPlans(latest) != recorded ||
             HookEnvironment.defaults.bool(forKey: HookEnvironment.lockTitleKey) != showName {
             requested = db

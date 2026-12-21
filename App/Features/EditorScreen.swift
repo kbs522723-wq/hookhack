@@ -14,6 +14,8 @@ struct EditorScreen: View {
     @State private var step: EditorStep = .cue
     @State private var expanded = false
     @State private var saving = false
+    @State private var checkingAlarm = false
+    @State private var turnedAlarmOff = false
     @State private var rehearsal: PlanContent?
     @State private var error: String?
     @FocusState private var focused: Bool
@@ -63,19 +65,23 @@ struct EditorScreen: View {
             if model.settings.capture == "editor-summary" { step = .summary }
         }
         .operationAlert($error)
-        .interactiveDismissDisabled(saving)
+        .onChange(of: draft.useAlarm) { before, after in
+            if before == true && after != true { turnedAlarmOff = true }
+        }
+        .interactiveDismissDisabled(saving || checkingAlarm)
     }
 
     private func fields(_ value: Binding<PlanContent>) -> some View {
-        PageColumn {
+        PageColumn(scrollID: "editor.scroll") {
             if let reviewField {
-                EditorOptions(draft: value).reviewFields(reviewField)
+                EditorOptions(draft: value, planID: plan?.id, checkingAlarm: $checkingAlarm).reviewFields(reviewField)
                 Button("保存") { save() }.buttonStyle(HookButton(primary: true))
                     .disabled(saving || value.wrappedValue.cue.text.nonempty == nil).accessibilityIdentifier("editor.save")
             } else {
                 wizard(value)
             }
         }
+        .disabled(checkingAlarm || saving)
     }
 
     @ViewBuilder private func wizard(_ value: Binding<PlanContent>) -> some View {
@@ -110,7 +116,7 @@ struct EditorScreen: View {
                     .accessibilityIdentifier("editor.summary")
             }
             DisclosureGroup("必要なら足す", isExpanded: $expanded) {
-                EditorOptions(draft: value).padding(.top, Space.pad)
+                EditorOptions(draft: value, planID: plan?.id, checkingAlarm: $checkingAlarm).padding(.top, Space.pad)
             }
             .padding(Space.pad)
             .background(Ink.paper, in: .rect(cornerRadius: Radius.card))
@@ -196,8 +202,8 @@ struct EditorScreen: View {
     }
 
     private func save(rehearse: Bool = false) {
-        guard !saving else { return }
-        var content = draft
+        guard !saving, !checkingAlarm else { return }
+        var content = draft.normalizingAlarm()
         if let id = content.nextPlanID, model.data?.plan(id) == nil { content.nextPlanID = nil }
         content.cue.text = content.cue.text.trimmed
         content.firstAction = content.firstAction.trimmed
@@ -235,7 +241,9 @@ struct EditorScreen: View {
         Task {
             defer { saving = false }
             do {
-                if content.reminder != .off, content.reminder != (plan?.content.reminder ?? .off) {
+                let backToNotifications = content.cue.kind == .time && (turnedAlarmOff || plan?.content.useAlarm == true)
+                if content.reminder != .off, content.useAlarm != true,
+                   content.reminder != (plan?.content.reminder ?? .off) || backToNotifications {
                     let granted = try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
                     guard granted else {
                         error = "通知を使うには設定で許可してください。通知をオフにして保存することもできます。"

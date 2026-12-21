@@ -49,7 +49,7 @@ extension HookStore {
             guard let sort = try db.rows("SELECT coalesce(max(sort), -1) + 1 AS next FROM plan").first?.int("next") else {
                 throw HookStoreError("計画の並び順を決められません")
             }
-            let plan = Plan(id: id, sort: sort, content: content, createdAt: date)
+            let plan = Plan(id: id, sort: sort, content: content.normalizingAlarm(), createdAt: date)
             try db.insert(plan)
             try appendRevision(for: plan)
             return plan
@@ -90,7 +90,7 @@ extension HookStore {
             }
             guard plan.kind == content.kind else { throw HookStoreError("計画の種類は変更できません") }
             try validateLink(from: id, to: content.nextPlanID)
-            plan.content = content
+            plan.content = content.normalizingAlarm()
             try revise(&plan, at: date)
             return plan
         }

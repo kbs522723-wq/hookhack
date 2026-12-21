@@ -77,6 +77,7 @@ open HookHack.xcodeproj
 | `-pendingRoute scratch` | コントロール「脱線メモ」と同じ入力欄を開く（`-seed sample` または `-seed empty` のときだけ） |
 | `-openURL hookhack://record` | ロック画面のウィジェットを押したときと同じ URL を、起動の直後に渡す（`-seed sample` のときだけ） |
 | `-fakeSuggestions` | 「もっと小さく」で端末のモデルを呼ばず、決まった案を出す（`-seed sample` のときだけ） |
+| `-fakeAlarms authorized` / `-fakeAlarms denied` | 見本でアラームの許可・拒否を試す。実際のアラームは予約しない（`-seed sample` のときだけ） |
 
 ## まだ無いもの
 
@@ -88,6 +89,6 @@ open HookHack.xcodeproj
   - [もっと小さく](docs/spec.md#もっと小さく)の日本語の案が元の一動作より小さく、短縮版はさらに短い動作になっているか。励ましや評価、急がせる文が混じらないか
 - [儀式のライブアクティビティ](docs/spec.md#ライブアクティビティ)は、Face ID で認証したあとにロック画面のままボタンを押せるか、押してから表示が変わるまでにどれくらいかかるかを実機でまだ確認していない
 - Screen Time API による制限（配布には Apple への申請と承認が要る）
-- 計画の時刻に鳴るアラーム（AlarmKit で鳴らせるのは[休憩の終わり](docs/spec.md#休憩の知らせ)だけ）
+- AlarmKit のアラーム（[計画の時刻](docs/spec.md#時刻の知らせ)と[休憩の終わり](docs/spec.md#休憩の知らせ)）の[実機での確認](docs/testflight.md#計画の時刻のアラーム)。消音時の音や翌週の繰り返しは未確認
 - 位置情報、NFC をアプリの中で扱うこと（初版は Shortcuts のオートメーションからつなぐ）
 - 複数の端末の同期。書き出しと読み込み（JSON）で移す
