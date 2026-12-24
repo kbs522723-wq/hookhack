@@ -537,6 +537,39 @@ final class HookHackUITests: HookHackUITestCase {
     }
 
     @MainActor
+    func testAutoExportRunsOnLaunchAndCanBeStopped() {
+        // 見本は、8日前に書いたことにして始まる。起動したときに今日の分を書く。
+        let app = launch(seed: "sample", extra: ["-seedAutoExport", "working"])
+        tap("today.settings", in: app)
+        let last = scrollTo("settings.autoExport.last", inside: "settings.scroll", in: app)
+        waitForLabel("12月17日 9:41", on: last)
+        XCTAssertFalse(app.staticTexts["settings.autoExport.failure"].exists)
+        attachScreenshot(named: "settings-auto-export")
+        scrollTo("settings.autoExport.now", inside: "settings.scroll", in: app).tap()
+        // 見本の時計は、書くたびに1分進む。
+        waitForLabel("12月17日 9:42", on: last)
+        XCTAssertFalse(app.staticTexts["settings.autoExport.failure"].exists)
+        scrollTo("settings.autoExport.stop", inside: "settings.scroll", in: app).tap()
+        waitForLabel("書き出し先を選ぶ", on: element("settings.autoExport.choose", in: app))
+        XCTAssertFalse(app.staticTexts["settings.autoExport.last"].exists)
+        tap("settings.close", in: app)
+        _ = first(app, prefix: "today.detail.")
+        XCTAssertFalse(app.staticTexts["today.autoExport"].exists)
+    }
+
+    @MainActor
+    func testFailedAutoExportIsShownOnToday() {
+        let app = launch(seed: "sample", extra: ["-seedAutoExport", "broken"])
+        waitForLabel("自動の書き出しが7日以上できていない", on: element("today.autoExport", in: app))
+        attachScreenshot(named: "today-auto-export")
+        tap("today.autoExport.settings", in: app)
+        let failure = scrollTo("settings.autoExport.failure", inside: "settings.scroll", in: app)
+        waitForLabel("書き出せなかった：", on: failure)
+        XCTAssertGreaterThan(failure.label.count, "書き出せなかった：".count)
+        waitForLabel("12月9日", on: element("settings.autoExport.last", in: app))
+    }
+
+    @MainActor
     func testHeldSkeletons() {
         let targets = [
             ("today", "today"), ("today-dock-open", "today"), ("record-sheet", "record-sheet"),

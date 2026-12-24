@@ -59,7 +59,7 @@ struct ArchiveControls: View {
             }
             .buttonStyle(HookButton()).accessibilityIdentifier("settings.delete")
         }
-        .disabled(busy)
+        .disabled(busy || model.autoExport.busy)
         .interactiveDismissDisabled(busy)
         .fileImporter(isPresented: $picking, allowedContentTypes: [.json]) { result in
             switch result {
@@ -82,6 +82,8 @@ struct ArchiveControls: View {
         .confirmationDialog("すべての計画・記録・メモを削除し、設定を初期化しますか？", isPresented: $deleting) {
             Button("すべて削除する", role: .destructive) { erase() }.accessibilityIdentifier("settings.confirmDelete")
             Button("キャンセル", role: .cancel) {}
+        } message: {
+            if model.autoExport.state != nil { Text("書き出したファイルはフォルダに残る。") }
         }
         .operationAlert($error)
     }
@@ -113,7 +115,7 @@ struct ArchiveControls: View {
                 let data = try await Task.detached {
                     let scoped = url.startAccessingSecurityScopedResource()
                     defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-                    return try Data(contentsOf: url)
+                    return try ArchiveFolder.read(url)
                 }.value
                 let counts = try await db.inspectImport(data)
                 preview = ImportPreview(data: data, counts: counts)
@@ -139,6 +141,7 @@ struct ArchiveControls: View {
             defer { busy = false }
             do {
                 let archive = try await data(model.settings.calendar)
+                model.autoExport.startNewSet()
                 let changed = try await model.write("settings.replace") { db, _ in
                     try await db.replaceFromJSON(archive)
                     // 読み込み前と同じ ID の休止中の実行があっても、端末の予約は引き継がない。

@@ -91,4 +91,5 @@ open HookHack.xcodeproj
 - Screen Time API による制限（配布には Apple への申請と承認が要る）
 - AlarmKit のアラーム（[計画の時刻](docs/spec.md#時刻の知らせ)と[休憩の終わり](docs/spec.md#休憩の知らせ)）の[実機での確認](docs/testflight.md#計画の時刻のアラーム)。消音時の音や翌週の繰り返しは未確認
 - 位置情報、NFC をアプリの中で扱うこと（初版は Shortcuts のオートメーションからつなぐ）
+- [自動の書き出し](docs/spec.md#自動の書き出し)の[実機での確認](docs/testflight.md#自動の書き出し)。iCloud Drive のフォルダに書けるか、再起動のあとも続くかは未確認
 - 複数の端末の同期。書き出しと読み込み（JSON）で移す

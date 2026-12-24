@@ -69,6 +69,7 @@ struct RootView: View {
         }
         .id(routeSession)
         .modifier(RitualAccessory(run: model.data?.ongoingRuns.first) { action = $0 })
+        .modifier(AutoExportTrigger())
         .fullScreenCover(item: $action, onDismiss: { model.settings.presentedRitualID = nil }) { destination in
             NavigationStack {
                 switch destination {
@@ -217,6 +218,18 @@ struct RootView: View {
             else { scratchOverAction = true }
         }
         return true
+    }
+}
+
+/// 画面に出て、記録が読めたら、自動の書き出しを1回だけ見る。失敗した日も、記録のたびにはやり直さない。
+private struct AutoExportTrigger: ViewModifier {
+    @Environment(AppModel.self) private var model
+    @Environment(\.scenePhase) private var scene
+
+    func body(content: Content) -> some View {
+        content.onChange(of: scene == .active && model.data != nil, initial: true) { _, ready in
+            if ready { model.exportIfDue() }
+        }
     }
 }
 

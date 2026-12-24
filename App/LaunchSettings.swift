@@ -5,6 +5,7 @@ import HookHackStore
 nonisolated struct LaunchSettings: Sendable {
     enum Seed: String, Sendable { case sample, empty }
     enum FakeAlarms: String, Sendable { case authorized, denied }
+    enum SampleExport: String, Sendable { case working, broken }
 
     let seed: Seed?
     let fixedDate: Date?
@@ -22,6 +23,8 @@ nonisolated struct LaunchSettings: Sendable {
     /// 見本の計画でだけ、端末のモデルを呼ばずに決まった案を使う。
     let fakeSuggestions: Bool
     let fakeAlarms: FakeAlarms?
+    /// 見本の計画でだけ、自動の書き出しをオンにして始める。書ける一時フォルダか、開けないフォルダを使う。
+    let sampleExport: SampleExport?
     /// 見本の起動でだけ、外観を明るい表示か暗い表示に決める。無ければ端末の設定に従う。
     let darkAppearance: Bool?
     private let seedSession: UUID
@@ -52,6 +55,7 @@ nonisolated struct LaunchSettings: Sendable {
         openURL = seed == .sample ? value("-openURL").flatMap { URL(string: $0) } : nil
         fakeSuggestions = seed == .sample && arguments.contains("-fakeSuggestions")
         fakeAlarms = seed == .sample ? value("-fakeAlarms").flatMap(FakeAlarms.init(rawValue:)) : nil
+        sampleExport = seed == .sample ? value("-seedAutoExport").flatMap(SampleExport.init(rawValue:)) : nil
         let appearance = seed == nil ? nil : value("-appearance")
         darkAppearance = appearance == "dark" ? true : (appearance == "light" ? false : nil)
     }

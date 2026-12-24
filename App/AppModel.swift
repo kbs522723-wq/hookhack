@@ -12,6 +12,7 @@ final class AppModel {
     let breakAlarms: BreakAlarms
     private(set) var planAlarmNotices: [String: PlanAlarm.Notice] = [:]
     let activities = RitualActivities()
+    let autoExport: AutoExporter
     private(set) var store: HookStore?
     private(set) var data: StoreSnapshot?
     private(set) var hiddenNextPlanIDs = Set<String>()
@@ -33,6 +34,7 @@ final class AppModel {
     init(settings: LaunchSettings = LaunchSettings()) {
         self.settings = settings
         breakAlarms = BreakAlarms(settings: settings)
+        autoExport = AutoExporter(settings: settings)
         BreakReminder.install(breakAlarms)
     }
     var now: Date { settings.now }
@@ -167,6 +169,10 @@ final class AppModel {
         if let data { await activities.refresh(data, opening: runID) }
         await ReminderScheduler.shared.refresh(store)
         planAlarmNotices = await breakAlarms.notices
+    }
+
+    func exportIfDue() {
+        if let store { autoExport.runIfDue(store) }
     }
 
     func requestRetry() {

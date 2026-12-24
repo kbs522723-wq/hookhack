@@ -90,6 +90,7 @@ struct TodayScreen: View {
         let firstUnrecorded = plans.first { model.data?.latest(for: $0) == nil }
         return PageColumn(scrollID: "today.scroll") {
             dateLine
+            if let day = model.data?.day, model.autoExport.state?.needsAttention(on: day) == true { exportNotice }
             if entries {
                 EmptyMessage(title: "最初の計画をつくる")
                     .accessibilityIdentifier("today.empty")
@@ -125,6 +126,15 @@ struct TodayScreen: View {
                         .id(plan.id)
                 }
             }
+        }
+    }
+
+    private var exportNotice: some View {
+        PaperCard {
+            Text("自動の書き出しが\(AutoExport.noticeDays)日以上できていない").font(.headline).skeletonInk()
+                .accessibilityIdentifier("today.autoExport")
+            Button("設定を開く") { sheet(.settings) }
+                .buttonStyle(HookButton()).accessibilityIdentifier("today.autoExport.settings")
         }
     }
 

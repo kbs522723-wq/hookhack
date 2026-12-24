@@ -76,10 +76,12 @@ struct SettingsScreen: View {
                 Toggle("ロック画面に計画の名前を出す", isOn: $showTitle)
                     .frame(minHeight: Space.hit).skeletonInk().accessibilityIdentifier("settings.lockTitle")
             }
+            AutoExportControls()
             ArchiveControls(empty: empty) {
                 reminder = ReminderMode.off.rawValue
                 showTitle = false
                 HookPreferences.defaults(model.settings).removeObject(forKey: HookPreferences.breakAlarmKey)
+                model.autoExport.stop()
             }
             let info = Bundle.main.infoDictionary
             LabeledContent("バージョン", value: "\(info?["CFBundleShortVersionString"] as? String ?? "—")（\(info?["CFBundleVersion"] as? String ?? "—")）")
