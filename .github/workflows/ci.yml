@@ -49,6 +49,9 @@ jobs:
       - name: 配布用のスクリプトのテスト
         run: python3 -m unittest discover -s scripts/release/tests
 
+      - name: 画面のテストの組分けに漏れと重なりが無いことを確かめる
+        run: python3 scripts/ci/ui_test_groups.py check
+
   # 署名はしない。配布用のビルドと同じスクリプトで実機向けの Release 構成を通し、
   # 配布物の中身（識別子、版、ビルド番号、対応端末、アイコン、必須理由 API の申告）を確かめる。
   device:
@@ -72,11 +75,17 @@ jobs:
           retention-days: 14
           if-no-files-found: warn
 
+  # 画面のテストは1本で回すと40分前後かかるので、組に分けて並べて回す。組の中身は scripts/ci/ui_test_groups.py。
   ios:
-    name: iOS (Simulator)
+    name: iOS (Simulator, ${{ matrix.group }})
     runs-on: xcode-27
-    # ビルド約13分、テスト約26分、動きの録画約3分。遅い回でも収まる長さにする。
+    # 1組で、準備とビルドが8〜16分、テストが14〜17分（rest は録画の約4分を含む）の見込み。遅い回でも収まる長さにする。
     timeout-minutes: 75
+    strategy:
+      # 1組が落ちても、ほかの組は最後まで回す。
+      fail-fast: false
+      matrix:
+        group: ${{ fromJSON(inputs.only_testing && '["only"]' || '["first", "second", "rest"]') }}
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     steps:
@@ -151,8 +160,10 @@ jobs:
       # CI の仮想マシンでは、画面への問い合わせがまれに時間切れになる。落ちたテストだけ1回やり直す。
       - name: テストを実行する
         env:
+          GROUP: ${{ matrix.group }}
           ONLY_TESTING: ${{ inputs.only_testing }}
         run: |
+          SELECTION="$(python3 scripts/ci/ui_test_groups.py args "$GROUP")"
           ONLY=()
           if [ -n "${ONLY_TESTING}" ]; then ONLY=("-only-testing:${ONLY_TESTING}"); fi
           xcodebuild test-without-building \
@@ -163,7 +174,7 @@ jobs:
             -resultBundlePath build/UITests.xcresult \
             -parallel-testing-enabled NO \
             -retry-tests-on-failure -test-iterations 2 \
-            -skip-testing:HookHackUITests/MotionTourUITests \
+            $SELECTION \
             "${ONLY[@]}" \
             2>&1 | tee build/logs/test.log | xcbeautify --renderer github-actions
 
@@ -183,7 +194,7 @@ jobs:
 
       # 動きを目で確かめるための短い通し操作だけを、別に録画する。
       - name: 動きの通し操作を録画する
-        if: always() && inputs.only_testing == ''
+        if: always() && matrix.group == 'rest'
         run: |
           xcrun simctl io "$SIM_UDID" recordVideo --codec h264 --force build/artifacts/motion-tour.mov &
           REC_PID=$!
@@ -217,9 +228,33 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ios-artifacts
+          name: ios-artifacts-${{ matrix.group }}
           path: |
             build/artifacts
             build/logs
           retention-days: 14
           if-no-files-found: warn
+
+  # 組の結果と成果物を、分ける前と同じ名前の検査と成果物にまとめる。
+  ios-result:
+    name: iOS (Simulator)
+    needs: ios
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: 成果物をまとめる
+        uses: actions/upload-artifact/merge@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-artifacts
+          pattern: ios-artifacts-*
+          separate-directories: true
+          retention-days: 14
+
+      - name: 全部の組が通ったことを確かめる
+        if: always()
+        env:
+          RESULT: ${{ needs.ios.result }}
+        run: |
+          echo "$RESULT"
+          test "$RESULT" = success
