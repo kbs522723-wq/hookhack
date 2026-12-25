@@ -57,8 +57,8 @@ open HookHack.xcodeproj
 
 `main` へ push すると GitHub Actions が動く。
 
-- `Core (Linux)`: `swift test --package-path Packages/HookHackCore` と、配布用のスクリプトの単体テスト
-- `iOS (Simulator)`: シミュレータ向けにビルドし、保存層のテストと画面のテストを実行する。スクリーンショットと録画は成果物 `ios-artifacts` に入る。落ちたテストは1回だけやり直し、失敗した試行は `failed-attempts.txt` に残す
+- `Core (Linux)`: `swift test --package-path Packages/HookHackCore` と、配布用のスクリプトの単体テスト、画面のテストの組分けの検査
+- `iOS (Simulator)`: シミュレータ向けにビルドし、保存層のテストと画面のテストを、3つの組に分けて並べて実行する（組の中身は `scripts/ci/ui_test_groups.py`）。スクリーンショットと録画は、組ごとのフォルダに分けて成果物 `ios-artifacts` に入る。落ちたテストは1回だけやり直し、失敗した試行は `failed-attempts.txt` に残す
 - `iOS (実機向け Release)`: 配布用のビルドと同じスクリプト（`scripts/release/signed_build.py rehearsal`）で、署名なしで実機向けにアーカイブし、配布物の中身を確かめる
 
 文書と、手動でだけ動かすワークフローの変更では CI は動かない。
