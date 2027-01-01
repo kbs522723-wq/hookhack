@@ -71,7 +71,9 @@ struct ReviewScreen: View {
                     Button {
                         period = option
                     } label: {
+                        // 暗い外観では背景がガラスの地とほぼ同じ明るさになるので、選んだ期間は文字の色でも示す。
                         Text(option.title).font(.subheadline.weight(.semibold)).skeletonInk()
+                            .foregroundStyle(period == option ? Ink.accent : Ink.ink)
                             .frame(maxWidth: .infinity, minHeight: Space.hit)
                             .background(period == option ? Ink.mutedSurface : .clear, in: .rect(cornerRadius: Radius.choice))
                     }

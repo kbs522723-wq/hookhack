@@ -43,7 +43,8 @@ struct DetailScreen: View {
                 if !Task.isCancelled { failure = error.localizedDescription }
             }
         }
-        .confirmationDialog("計画とこの計画の記録を削除しますか？", isPresented: $deleting) {
+        // 題は既定では出ない。記録も消えることを伝えるため、出すように指定する。
+        .confirmationDialog("計画とこの計画の記録を削除しますか？", isPresented: $deleting, titleVisibility: .visible) {
             Button("削除する", role: .destructive) { remove() }.accessibilityIdentifier("detail.confirmDelete")
             Button("キャンセル", role: .cancel) {}
         }

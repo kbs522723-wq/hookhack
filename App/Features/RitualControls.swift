@@ -51,6 +51,8 @@ struct RitualControls: View {
                 .disabled(run.state != .running)
                 .accessibilityIdentifier("ritual.skip")
         }
+        // 休止中は押せないことを見た目でも示す。保存の間の一瞬の無効では薄くしない。
+        .opacity(run.state == .paused ? 0.55 : 1)
     }
 
     private var options: some View {

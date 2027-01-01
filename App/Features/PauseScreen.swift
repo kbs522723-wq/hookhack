@@ -67,7 +67,8 @@ struct PauseScreen: View {
                         Spacer(minLength: 0)
                     }
                 }
-                .frame(minHeight: max(0, area.size.height - 2 * Space.page))
+                // 幅も広げる。広げないと、幅の狭い呼吸の枠だけの間、中身が画面の左に寄る。
+                .frame(maxWidth: .infinity, minHeight: max(0, area.size.height - 2 * Space.page))
                 .padding(Space.page)
             }
             .accessibilityIdentifier("pause.scroll")

@@ -44,7 +44,7 @@ struct HistoryScreen: View {
         .navigationTitle("履歴").navigationBarTitleDisplayMode(.inline)
         .confirmationDialog("この記録を削除しますか？", isPresented: Binding(
             get: { deleting != nil }, set: { if !$0 { deleting = nil } }
-        ), presenting: deleting) { row in
+        ), titleVisibility: .visible, presenting: deleting) { row in
             Button("削除する", role: .destructive) { remove(row) }.accessibilityIdentifier("history.confirmDelete")
             Button("キャンセル", role: .cancel) {}
         }

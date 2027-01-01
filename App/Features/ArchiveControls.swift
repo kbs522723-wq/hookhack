@@ -79,7 +79,8 @@ struct ArchiveControls: View {
                 .accessibilityIdentifier("settings.confirmImport")
             Button("キャンセル", role: .cancel) {}
         } message: { Text($0.message) }
-        .confirmationDialog("すべての計画・記録・メモを削除し、設定を初期化しますか？", isPresented: $deleting) {
+        .confirmationDialog("すべての計画・記録・メモを削除し、設定を初期化しますか？", isPresented: $deleting,
+                            titleVisibility: .visible) {
             Button("すべて削除する", role: .destructive) { erase() }.accessibilityIdentifier("settings.confirmDelete")
             Button("キャンセル", role: .cancel) {}
         } message: {
