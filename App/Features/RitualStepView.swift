@@ -166,12 +166,17 @@ private struct BreakChoices: View {
         }
         .disabled(requesting)
         .task(id: scene) {
-            // iPhoneの設定で許可を取り消した場合。画面を開くだけでは許可を求めない。
-            guard scene == .active, useAlarm, !requesting else { return }
+            // iPhoneの設定で許可を変えて戻った場合。画面を開くだけでは許可を求めない。
+            guard scene == .active, useAlarm || alarmDenied, !requesting else { return }
             let allowed = await model.breakAlarms.isAuthorized()
-            guard !Task.isCancelled, useAlarm, !requesting, !allowed else { return }
-            useAlarm = false
-            alarmDenied = true
+            guard !Task.isCancelled, !requesting else { return }
+            if allowed {
+                // 許可を戻したら断りの文だけを消す。アラームで鳴らすかは選び直してもらう。
+                alarmDenied = false
+            } else if useAlarm {
+                useAlarm = false
+                alarmDenied = true
+            }
         }
     }
 
