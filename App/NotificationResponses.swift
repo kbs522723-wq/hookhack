@@ -24,13 +24,22 @@ final class NotificationResponses: NSObject, UIApplicationDelegate, UNUserNotifi
         [.banner, .list, .sound]
     }
 
-    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        let request = response.notification.request
-        let info = request.content.userInfo
-        if request.content.categoryIdentifier == RitualBreak.category {
-            guard response.actionIdentifier == UNNotificationDefaultActionIdentifier,
-                  let runID = info["run"] as? String,
-                  request.identifier == RitualBreak.identifier(for: runID) else { return }
+    // async 版で書くと、終わりの合図が裏のスレッドから UIKit に届く。アプリが裏にいるときに
+    // 通知のボタンを押すと、UIKit がメインスレッドでないことを検出して強制終了する。合図は必ずメインで呼ぶ。
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                            withCompletionHandler completionHandler: @escaping @Sendable () -> Void) {
+        let reply = Reply(response)
+        Task { @MainActor in
+            await Self.handle(reply)
+            completionHandler()
+        }
+    }
+
+    private static func handle(_ reply: Reply) async {
+        if reply.category == RitualBreak.category {
+            guard reply.action == UNNotificationDefaultActionIdentifier,
+                  let runID = reply.runID,
+                  reply.identifier == RitualBreak.identifier(for: runID) else { return }
             do {
                 let db = try HookEnvironment.openStore()
                 guard let run = try await db.ongoingRuns().first(where: { $0.id == runID && $0.state == .paused }) else { return }
@@ -40,20 +49,16 @@ final class NotificationResponses: NSObject, UIApplicationDelegate, UNUserNotifi
             }
             return
         }
-        guard let id = info["plan"] as? String, let raw = info["day"] as? String, let day = LocalDay(raw) else { return }
-        let action = response.actionIdentifier
-        let now = Date()
-        let delivered = response.notification.date
-        let identifier = request.identifier
-        let category = request.content.categoryIdentifier
+        guard let id = reply.planID, let day = reply.day else { return }
+        let now = reply.receivedAt
         do {
-            if action == UNNotificationDefaultActionIdentifier {
+            if reply.action == UNNotificationDefaultActionIdentifier {
                 try PendingRoute(.today, planID: id).save()
                 return
             }
-            guard [HookReminder.category, HookReminder.deferred].contains(category) else { return }
+            guard [HookReminder.category, HookReminder.deferred].contains(reply.category) else { return }
             let responseAction: ReminderAction
-            switch action {
+            switch reply.action {
             case HookReminder.later: responseAction = .later
             case HookReminder.started: responseAction = .started
             case HookReminder.none: responseAction = .noneToday
@@ -66,11 +71,36 @@ final class NotificationResponses: NSObject, UIApplicationDelegate, UNUserNotifi
                 if !legacy.isEmpty { try await db.adoptPendingDeferrals(legacy) }
             }
             try await db.respond(to: responseAction, planID: id, notificationDay: day,
-                                 isDeferredNotification: category == HookReminder.deferred, at: now,
-                                 operationID: responseAction.operationID(identifier: identifier, delivered: delivered))
+                                 isDeferredNotification: reply.category == HookReminder.deferred, at: now,
+                                 operationID: responseAction.operationID(identifier: reply.identifier, delivered: reply.delivered))
             await HookActions.didRecord(in: db)
         } catch {
             Logger(subsystem: "HookHack", category: "Notifications").error("通知の操作に失敗しました: \(error.localizedDescription, privacy: .private)")
         }
+    }
+}
+
+/// 通知の返事から要る値だけを取り出したもの。`UNNotificationResponse` はスレッドをまたいで渡せない。
+private nonisolated struct Reply: Sendable {
+    let action: String
+    let category: String
+    let identifier: String
+    let delivered: Date
+    let receivedAt: Date
+    let planID: String?
+    let day: LocalDay?
+    let runID: String?
+
+    init(_ response: UNNotificationResponse) {
+        let request = response.notification.request
+        let info = request.content.userInfo
+        action = response.actionIdentifier
+        category = request.content.categoryIdentifier
+        identifier = request.identifier
+        delivered = response.notification.date
+        receivedAt = Date()
+        planID = info["plan"] as? String
+        day = (info["day"] as? String).flatMap { LocalDay($0) }
+        runID = info["run"] as? String
     }
 }
