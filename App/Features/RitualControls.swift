@@ -38,21 +38,22 @@ struct RitualControls: View {
         .onChange(of: run.currentIndex) { endHandoff = nil }
     }
 
+    /// 休止中は押せないことを見た目でも示す。保存の間の一瞬の無効では薄くしない。
+    private var dimmed: Bool { run.state == .paused }
+
     private var actions: some View {
         AdaptiveActions {
             Button { act(.complete) } label: { Label("完了", systemImage: "checkmark") }
-                .buttonStyle(ActionGlass(primary: true))
+                .buttonStyle(ActionGlass(primary: true, dimmed: dimmed))
                 .glassEffectID(reduced ? nil : "complete", in: glass)
                 .disabled(run.state != .running)
                 .accessibilityIdentifier("ritual.complete")
             Button("省略") { act(.skip) }
-                .buttonStyle(ActionGlass())
+                .buttonStyle(ActionGlass(dimmed: dimmed))
                 .glassEffectID(reduced ? nil : "skip", in: glass)
                 .disabled(run.state != .running)
                 .accessibilityIdentifier("ritual.skip")
         }
-        // 休止中は押せないことを見た目でも示す。保存の間の一瞬の無効では薄くしない。
-        .opacity(run.state == .paused ? 0.55 : 1)
     }
 
     private var options: some View {
